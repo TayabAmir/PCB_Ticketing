@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { serverApi } from "@/lib/api";
 import type { EventSummary } from "@/lib/types";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, saleState } from "@/lib/format";
 
 export const dynamic = "force-dynamic";
 
@@ -25,7 +25,8 @@ export default async function Home() {
                 <h1>{featured.name}</h1>
                 <div className="meta">{span(featured)} · Gaddafi Stadium, Lahore</div>
                 <div style={{ marginTop: 20, display: "flex", gap: 10, flexWrap: "wrap" }}>
-                  <Link href={`/matches/${featured.id}`} className="btn btn-white">Buy tickets</Link>
+                  <Link href={`/matches/${featured.id}`} className="btn btn-white">{saleState(featured.sale_opens_at, featured.sale_closes_at).state === "open" ? "Buy tickets" : "View match"}</Link>
+                  {saleState(featured.sale_opens_at, featured.sale_closes_at).state !== "open" && <span className="tag" style={{ alignSelf: "center" }}>{saleState(featured.sale_opens_at, featured.sale_closes_at).label}</span>}
                   {featured.requires_cnic && <span className="tag" style={{ alignSelf: "center" }}>CNIC required</span>}
                 </div>
               </div>
@@ -46,7 +47,7 @@ export default async function Home() {
                   <h3>{e.name}</h3>
                   <div className="muted small">Gaddafi Stadium, Lahore</div>
                   <div style={{ marginTop: 10, display: "flex", gap: 6 }}>
-                    <span className="tag">On sale</span>
+                    <span className={`tag${saleState(e.sale_opens_at, e.sale_closes_at).state === "open" ? "" : " warn"}`}>{saleState(e.sale_opens_at, e.sale_closes_at).label}</span>
                     {e.requires_cnic && <span className="tag warn">CNIC required</span>}
                   </div>
                 </Link>

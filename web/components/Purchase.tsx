@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
-import { fmtDate } from "@/lib/format";
+import { fmtDate, saleState } from "@/lib/format";
 import { pkr } from "@/lib/format";
 import type { Availability, Booking, EventDetail } from "@/lib/types";
 import { useAuth } from "./AuthProvider";
@@ -62,6 +62,8 @@ export default function Purchase({ event }: { event: EventDetail }) {
   }
 
   const day = event.days.find((d) => d.id === dayId);
+  const sale = saleState(event.sale_opens_at, event.sale_closes_at);
+  const notOpen = sale.state !== "open";
   return (
     <>
       <div className="container">
@@ -70,6 +72,7 @@ export default function Purchase({ event }: { event: EventDetail }) {
             {event.days.map((d, i) => <button key={d.id} role="tab" aria-selected={d.id === dayId} className={`tab${d.id === dayId ? " on" : ""}`} onClick={() => setDayId(d.id)}>Day {i + 1} · {fmtDate(d.starts_at)}</button>)}
           </div>
         )}
+        {notOpen && <div className="alert" style={{ marginTop: 12 }}><b>{sale.label}.</b> {sale.state === "upcoming" ? "You can look at the stands now; booking starts when sales open." : "Booking is no longer available for this match."}</div>}
         {event.days.length === 1 && day && <p className="muted" style={{ margin: "14px 0 0" }}>{fmtDate(day.starts_at)}</p>}
         {event.requires_cnic && <div className="alert ok" style={{ marginTop: 12 }}>This match needs identity verification. One ticket per CNIC, in the buyer's own name.</div>}
         <div style={{ padding: "8px 0 4px", opacity: loading ? 0.5 : 1 }}>
@@ -104,7 +107,7 @@ export default function Purchase({ event }: { event: EventDetail }) {
             </div>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600, marginBottom: 8 }}><span>Total</span><span>{row ? pkr(row.price_pkr * effQty) : "PKR 0"}</span></div>
-              {!identity && <button className="btn btn-primary" style={{ width: "100%" }} onClick={proceed} disabled={busy}>{event.requires_cnic ? "Continue" : busy ? "Reserving…" : "Continue to payment"}</button>}
+              {!identity && <button className="btn btn-primary" style={{ width: "100%" }} onClick={proceed} disabled={busy || notOpen}>{event.requires_cnic ? "Continue" : busy ? "Reserving…" : "Continue to payment"}</button>}
               <div className="small muted" style={{ marginTop: 6 }}>Seats are held for 10 minutes while you pay.</div>
             </div>
           </div>

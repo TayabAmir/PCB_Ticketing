@@ -1,4 +1,4 @@
-from datetime import timedelta
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import HTTPException
@@ -14,6 +14,10 @@ from .models import (AuditLog, Booking, BookingItem, BookingStatus, CnicClaim, E
 
 def audit(db: Session, actor_id: Optional[str], action: str, detail: str = ""):
     db.add(AuditLog(actor_id=actor_id, action=action, detail=detail))
+
+
+def _aware(dt):
+    return dt.replace(tzinfo=timezone.utc) if dt and dt.tzinfo is None else dt
 
 
 def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[str],
@@ -38,6 +42,13 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
             raise HTTPException(404, "Unknown ticket category")
         ev0 = db.get(Event, db.get(EventDay, inv0.event_day_id).event_id)
         events[ev0.id] = ev0
+    cur = datetime.now(timezone.utc)
+    for ev0 in events.values():
+        opens, closes = _aware(ev0.sale_opens_at), _aware(ev0.sale_closes_at)
+        if opens and cur < opens:
+            raise HTTPException(409, "Ticket sales for this match have not opened yet")
+        if closes and cur > closes:
+            raise HTTPException(409, "Ticket sales for this match have closed")
     id_event = next((e for e in events.values() if e.requires_cnic), None)
     cnic_digits = None
     if id_event:

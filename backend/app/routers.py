@@ -194,7 +194,9 @@ def patch_inventory(inventory_id: str, b: InventoryPatch, db: Session = Depends(
 def list_events(db: Session = Depends(get_db)):
     evs = db.scalars(select(Event).where(Event.published.is_(True))).all()
     return [{"id": e.id, "name": e.name, "venue_id": e.venue_id, "requires_cnic": e.requires_cnic,
-             "days": [{"id": d.id, "starts_at": d.starts_at} for d in e.days]} for e in evs]
+             "sale_opens_at": e.sale_opens_at, "sale_closes_at": e.sale_closes_at,
+             "days": [{"id": d.id, "starts_at": d.starts_at} for d in sorted(e.days, key=lambda d: d.starts_at)]}
+            for e in evs]
 
 
 @router.get("/event-days/{day_id}/availability", dependencies=[by_ip("public", "rate_public_per_min")])

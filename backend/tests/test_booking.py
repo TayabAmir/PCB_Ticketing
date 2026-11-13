@@ -79,3 +79,25 @@ def test_unpublished_event_not_bookable(client, admin_headers, customer_headers,
     ev = client.get("/api/events").json()[0]["id"]
     client.post(f"/api/admin/events/{ev}/publish?published=false", headers=admin_headers)
     assert book(client, customer_headers, match["inv"], 1).status_code == 409
+
+
+
+def test_sale_window_enforced(client, customer_headers, match):
+    from app.models import Event
+    with SessionLocal() as db:
+        ev = db.query(Event).first()
+        ev.sale_opens_at = now() + timedelta(days=1)
+        db.commit()
+    r = book(client, customer_headers, match["inv"], 1)
+    assert r.status_code == 409 and "not opened" in r.json()["detail"]
+    with SessionLocal() as db:
+        ev = db.query(Event).first()
+        ev.sale_opens_at = now() - timedelta(days=2)
+        ev.sale_closes_at = now() - timedelta(days=1)
+        db.commit()
+    assert "closed" in book(client, customer_headers, match["inv"], 1).json()["detail"]
+    with SessionLocal() as db:
+        ev = db.query(Event).first()
+        ev.sale_closes_at = now() + timedelta(days=1)
+        db.commit()
+    assert book(client, customer_headers, match["inv"], 1).status_code == 200
