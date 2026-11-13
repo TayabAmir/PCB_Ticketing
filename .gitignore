@@ -1,0 +1,18 @@
+# python
+.venv/
+__pycache__/
+*.pyc
+.pytest_cache/
+# node / next
+node_modules/
+.next/
+next-env.d.ts
+*.tsbuildinfo
+# local config and secrets
+.env
+.env.*
+*.bak
+# tooling
+.claude/
+.DS_Store
+celerybeat-schedule*

@@ -1,0 +1,81 @@
+from concurrent.futures import ThreadPoolExecutor
+
+from app.db import SessionLocal
+from app.models import Booking, BookingStatus, TicketCategory, now
+from app import services
+from datetime import timedelta
+
+
+def book(client, headers, inv, qty, key=None):
+    h = dict(headers)
+    if key:
+        h["Idempotency-Key"] = key
+    return client.post("/api/bookings", json={"items": [{"inventory_id": inv, "quantity": qty}]}, headers=h)
+
+
+def test_admin_endpoints_forbidden_for_customer(client, customer_headers):
+    assert client.post("/api/admin/venues", json={"name": "x"}, headers=customer_headers).status_code == 403
+
+
+def test_reserve_and_availability(client, customer_headers, match):
+    r = book(client, customer_headers, match["inv"], 2)
+    assert r.status_code == 200 and r.json()["total_pkr"] == 10000
+    av = client.get(f"/api/event-days/{match['day']}/availability").json()
+    assert av[0]["available"] == 3
+
+
+def test_cannot_oversell_sequential(client, customer_headers, match):
+    assert book(client, customer_headers, match["inv"], 4).status_code == 200
+    assert book(client, customer_headers, match["inv"], 2).status_code == 409  # only 1 left
+    assert book(client, customer_headers, match["inv"], 1).status_code == 200
+    assert book(client, customer_headers, match["inv"], 1).status_code == 409
+
+
+def test_per_booking_limit(client, customer_headers, match):
+    assert book(client, customer_headers, match["inv"], 7).status_code == 422
+
+
+def test_idempotent_booking(client, customer_headers, match):
+    a = book(client, customer_headers, match["inv"], 2, key="k1").json()
+    b = book(client, customer_headers, match["inv"], 2, key="k1").json()
+    assert a["id"] == b["id"]
+    assert client.get(f"/api/event-days/{match['day']}/availability").json()[0]["available"] == 3
+
+
+def test_concurrent_no_oversell(client, match):
+    # 12 different users race for 5 seats (1 ticket each) -> exactly 5 succeed
+    tokens = [client.post("/api/auth/register", json={"email": f"u{i}@example.com", "password": "password123"}).json()["token"]
+              for i in range(12)]
+    def go(t):
+        return book(client, {"Authorization": f"Bearer {t}"}, match["inv"], 1).status_code
+    with ThreadPoolExecutor(8) as ex:
+        codes = list(ex.map(go, tokens))
+    assert codes.count(200) == 5 and codes.count(409) == 7
+    with SessionLocal() as db:
+        inv = db.get(TicketCategory, match["inv"])
+        assert inv.reserved == 5 and inv.sold == 0
+
+
+def test_expiry_releases_stock(client, customer_headers, match):
+    bid = book(client, customer_headers, match["inv"], 3).json()["id"]
+    with SessionLocal() as db:
+        b = db.get(Booking, bid)
+        b.expires_at = now() - timedelta(minutes=1)
+        db.commit()
+        assert services.expire_stale(db) == 1
+        assert services.expire_stale(db) == 0
+        assert db.get(TicketCategory, match["inv"]).reserved == 0
+    assert client.get(f"/api/event-days/{match['day']}/availability").json()[0]["available"] == 5
+
+
+def test_confirm_after_expiry_fails(client, customer_headers, match):
+    bid = book(client, customer_headers, match["inv"], 1).json()["id"]
+    client.post(f"/api/bookings/{bid}/cancel", headers=customer_headers)
+    with SessionLocal() as db:
+        assert services.confirm(db, db.get(Booking, bid)) is False
+
+
+def test_unpublished_event_not_bookable(client, admin_headers, customer_headers, match):
+    ev = client.get("/api/events").json()[0]["id"]
+    client.post(f"/api/admin/events/{ev}/publish?published=false", headers=admin_headers)
+    assert book(client, customer_headers, match["inv"], 1).status_code == 409

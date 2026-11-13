@@ -1,0 +1,17 @@
+services:
+  db:
+    image: postgres:16
+    environment:
+      POSTGRES_USER: pcb
+      POSTGRES_PASSWORD: pcb
+      POSTGRES_DB: pcb
+    ports: ["5433:5432"]
+    volumes: [pgdata:/var/lib/postgresql/data]
+  redis:
+    image: redis:7
+    ports: ["6380:6379"]
+  mailpit:
+    image: axllent/mailpit
+    ports: ["8026:8025", "1026:1025"]
+volumes:
+  pgdata:

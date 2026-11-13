@@ -1,0 +1,287 @@
+from datetime import datetime
+from typing import Optional
+
+from fastapi import APIRouter, Depends, Header, HTTPException
+from pydantic import BaseModel, EmailStr
+from sqlalchemy import select
+from sqlalchemy.orm import Session
+
+from . import services
+from .config import settings
+from .db import get_db
+from .models import (Booking, BookingStatus, Enclosure, Event, EventDay, Role,
+                     TicketCategory, User, Venue)
+from .ratelimit import by_ip, check
+from .security import (current_user, hash_password, make_token, require_roles,
+                       verify_password)
+
+router = APIRouter()
+DUMMY_HASH = hash_password("not-a-real-password")
+admin = require_roles(Role.pcb_admin, Role.sysadmin)
+
+
+# ---------- auth ----------
+class RegisterIn(BaseModel):
+    email: EmailStr
+    password: str
+    full_name: str = ""
+    phone: str = ""
+
+
+class LoginIn(BaseModel):
+    email: EmailStr
+    password: str
+
+
+@router.post("/auth/register", dependencies=[by_ip("auth", "rate_auth_per_min")])
+def register(body: RegisterIn, db: Session = Depends(get_db)):
+    if len(body.password) < 8:
+        raise HTTPException(422, "Password must be at least 8 characters")
+    if db.scalar(select(User).where(User.email == body.email.lower())):
+        raise HTTPException(409, "Email already registered")
+    u = User(email=body.email.lower(), password_hash=hash_password(body.password),
+             full_name=body.full_name, phone=body.phone, role=Role.customer)
+    db.add(u)
+    db.commit()
+    return {"token": make_token(u)}
+
+
+@router.post("/auth/login", dependencies=[by_ip("auth", "rate_auth_per_min")])
+def login(body: LoginIn, db: Session = Depends(get_db)):
+    check(f"login:{body.email.lower()}", settings.rate_login_per_email, 300)  # slows password guessing
+    u = db.scalar(select(User).where(User.email == body.email.lower()))
+    # always run a hash check so response time doesn't reveal whether the email exists
+    ok = verify_password(body.password, u.password_hash if u else DUMMY_HASH)
+    if not u or not ok:
+        raise HTTPException(401, "Invalid credentials")
+    return {"token": make_token(u), "role": u.role.value}
+
+
+@router.get("/me")
+def me(u: User = Depends(current_user)):
+    return {"id": u.id, "email": u.email, "full_name": u.full_name, "role": u.role.value}
+
+
+# ---------- admin: venue / events / inventory ----------
+class VenueIn(BaseModel):
+    name: str
+    city: str = ""
+
+
+class EnclosureIn(BaseModel):
+    name: str
+    capacity: int
+    code: str = ""
+    category: str = "general"
+    gate_number: Optional[int] = None
+
+
+class EventIn(BaseModel):
+    venue_id: str
+    name: str
+    sale_opens_at: Optional[datetime] = None
+    sale_closes_at: Optional[datetime] = None
+    day_starts_at: list[datetime]
+    requires_cnic: bool = False
+
+
+class InventoryIn(BaseModel):
+    event_day_id: str
+    enclosure_id: str
+    category_name: str = "General"
+    price_pkr: int
+    capacity: int
+
+
+@router.post("/admin/venues")
+def create_venue(b: VenueIn, db: Session = Depends(get_db), a: User = Depends(admin)):
+    v = Venue(name=b.name, city=b.city)
+    db.add(v)
+    services.audit(db, a.id, "venue.create", b.name)
+    db.commit()
+    return {"id": v.id}
+
+
+@router.post("/admin/venues/{venue_id}/enclosures")
+def create_enclosure(venue_id: str, b: EnclosureIn, db: Session = Depends(get_db),
+                     a: User = Depends(admin)):
+    if not db.get(Venue, venue_id):
+        raise HTTPException(404, "Venue not found")
+    e = Enclosure(venue_id=venue_id, name=b.name, capacity=b.capacity, code=b.code,
+                  category=b.category, gate_number=b.gate_number)
+    db.add(e)
+    services.audit(db, a.id, "enclosure.create", b.name)
+    db.commit()
+    return {"id": e.id}
+
+
+@router.post("/admin/events")
+def create_event(b: EventIn, db: Session = Depends(get_db), a: User = Depends(admin)):
+    ev = Event(venue_id=b.venue_id, name=b.name, sale_opens_at=b.sale_opens_at,
+               sale_closes_at=b.sale_closes_at, requires_cnic=b.requires_cnic)
+    ev.days = [EventDay(starts_at=d) for d in b.day_starts_at]
+    db.add(ev)
+    services.audit(db, a.id, "event.create", b.name)
+    db.commit()
+    return {"id": ev.id, "day_ids": [d.id for d in ev.days]}
+
+
+@router.post("/admin/events/{event_id}/publish")
+def publish(event_id: str, published: bool = True, db: Session = Depends(get_db),
+            a: User = Depends(admin)):
+    ev = db.get(Event, event_id)
+    if not ev:
+        raise HTTPException(404, "Event not found")
+    ev.published = published
+    services.audit(db, a.id, "event.publish", f"{event_id}={published}")
+    db.commit()
+    return {"published": ev.published}
+
+
+@router.put("/admin/events/{event_id}/requires-cnic")
+def set_requires_cnic(event_id: str, value: bool, db: Session = Depends(get_db), a: User = Depends(admin)):
+    ev = db.get(Event, event_id)
+    if not ev:
+        raise HTTPException(404, "Event not found")
+    ev.requires_cnic = value
+    services.audit(db, a.id, "event.requires_cnic", f"{event_id}={value}")
+    db.commit()
+    return {"requires_cnic": value}
+
+
+@router.post("/admin/inventory")
+def set_inventory(b: InventoryIn, db: Session = Depends(get_db), a: User = Depends(admin)):
+    enc = db.get(Enclosure, b.enclosure_id)
+    if not enc or not db.get(EventDay, b.event_day_id):
+        raise HTTPException(404, "Enclosure or day not found")
+    if b.capacity > enc.capacity:
+        raise HTTPException(422, "Capacity exceeds enclosure capacity")
+    inv = TicketCategory(**b.model_dump())
+    db.add(inv)
+    services.audit(db, a.id, "inventory.create", f"{b.enclosure_id}/{b.event_day_id}")
+    db.commit()
+    return {"id": inv.id}
+
+
+class InventoryPatch(BaseModel):
+    price_pkr: Optional[int] = None
+    capacity: Optional[int] = None
+
+
+@router.patch("/admin/inventory/{inventory_id}")
+def patch_inventory(inventory_id: str, b: InventoryPatch, db: Session = Depends(get_db), a: User = Depends(admin)):
+    inv = db.get(TicketCategory, inventory_id)
+    if not inv:
+        raise HTTPException(404, "Inventory not found")
+    if b.price_pkr is not None:
+        if b.price_pkr < 0:
+            raise HTTPException(422, "Price must be positive")
+        inv.price_pkr = b.price_pkr  # existing bookings keep the price they were made at
+    if b.capacity is not None:
+        enc = db.get(Enclosure, inv.enclosure_id)
+        if b.capacity > enc.capacity:
+            raise HTTPException(422, "Capacity exceeds stand capacity")
+        if b.capacity < inv.sold + inv.reserved:
+            raise HTTPException(422, "Capacity is below tickets already sold or held")
+        inv.capacity = b.capacity
+    services.audit(db, a.id, "inventory.update", f"{inventory_id} price={b.price_pkr} capacity={b.capacity}")
+    db.commit()
+    return {"id": inv.id, "price_pkr": inv.price_pkr, "capacity": inv.capacity}
+
+
+# ---------- public browse ----------
+@router.get("/events", dependencies=[by_ip("public", "rate_public_per_min")])
+def list_events(db: Session = Depends(get_db)):
+    evs = db.scalars(select(Event).where(Event.published.is_(True))).all()
+    return [{"id": e.id, "name": e.name, "venue_id": e.venue_id, "requires_cnic": e.requires_cnic,
+             "days": [{"id": d.id, "starts_at": d.starts_at} for d in e.days]} for e in evs]
+
+
+@router.get("/event-days/{day_id}/availability", dependencies=[by_ip("public", "rate_public_per_min")])
+def availability(day_id: str, db: Session = Depends(get_db)):
+    rows = db.scalars(select(TicketCategory).where(TicketCategory.event_day_id == day_id)).all()
+    encs = {e.id: e for e in db.scalars(select(Enclosure).where(Enclosure.id.in_([r.enclosure_id for r in rows])))}
+    return [{"inventory_id": r.id, "enclosure_id": r.enclosure_id, "category": r.category_name,
+             "stand_code": encs[r.enclosure_id].code, "stand_name": encs[r.enclosure_id].name,
+             "stand_category": encs[r.enclosure_id].category, "gate_number": encs[r.enclosure_id].gate_number,
+             "price_pkr": r.price_pkr, "capacity": r.capacity,
+             "available": r.capacity - r.sold - r.reserved} for r in rows]
+
+
+@router.get("/events/{event_id}", dependencies=[by_ip("public", "rate_public_per_min")])
+def event_detail(event_id: str, db: Session = Depends(get_db)):
+    e = db.get(Event, event_id)
+    if not e or not e.published:
+        raise HTTPException(404, "Match not found")
+    v = db.get(Venue, e.venue_id)
+    return {"id": e.id, "name": e.name, "venue": v.name, "city": v.city, "requires_cnic": e.requires_cnic,
+            "sale_opens_at": e.sale_opens_at, "sale_closes_at": e.sale_closes_at,
+            "days": [{"id": d.id, "starts_at": d.starts_at} for d in sorted(e.days, key=lambda d: d.starts_at)]}
+
+
+@router.get("/admin/events")
+def admin_events(db: Session = Depends(get_db), a: User = Depends(admin)):
+    return [{"id": e.id, "name": e.name, "published": e.published, "requires_cnic": e.requires_cnic,
+             "venue_id": e.venue_id, "days": [{"id": d.id, "starts_at": d.starts_at} for d in sorted(e.days, key=lambda d: d.starts_at)]}
+            for e in db.scalars(select(Event).order_by(Event.name))]
+
+
+@router.get("/admin/venues")
+def admin_venues(db: Session = Depends(get_db), a: User = Depends(admin)):
+    return [{"id": v.id, "name": v.name, "city": v.city,
+             "enclosures": [{"id": e.id, "name": e.name, "code": e.code, "category": e.category,
+                             "capacity": e.capacity, "gate_number": e.gate_number} for e in v.enclosures]}
+            for v in db.scalars(select(Venue))]
+
+
+@router.get("/bookings/{booking_id}")
+def get_booking(booking_id: str, db: Session = Depends(get_db), u: User = Depends(current_user)):
+    b = db.get(Booking, booking_id)
+    if not b or b.user_id != u.id:
+        raise HTTPException(404, "Booking not found")
+    return _booking_out(b)
+
+
+# ---------- bookings ----------
+class BookingLine(BaseModel):
+    inventory_id: str
+    quantity: int
+
+
+class BookingIn(BaseModel):
+    items: list[BookingLine]
+    buyer_name: str = ""
+    cnic: Optional[str] = None  # buyer's own CNIC; required only for ID-verified matches
+
+
+def _booking_out(b: Booking):
+    return {"id": b.id, "status": b.status.value, "total_pkr": b.total_pkr,
+            "expires_at": b.expires_at,
+            "items": [{"inventory_id": i.inventory_id, "quantity": i.quantity,
+                       "unit_price_pkr": i.unit_price_pkr} for i in b.items]}
+
+
+@router.post("/bookings")
+def create_booking(body: BookingIn, idempotency_key: Optional[str] = Header(None),
+                   db: Session = Depends(get_db), u: User = Depends(current_user)):
+    check(f"book:{u.id}", settings.rate_booking_per_min)
+    b = services.reserve(db, u.id, [(i.inventory_id, i.quantity) for i in body.items],
+                         idempotency_key, buyer_name=body.buyer_name or u.full_name, cnic=body.cnic)
+    return _booking_out(b)
+
+
+@router.get("/bookings")
+def my_bookings(db: Session = Depends(get_db), u: User = Depends(current_user)):
+    rows = db.scalars(select(Booking).where(Booking.user_id == u.id)
+                      .order_by(Booking.created_at.desc())).all()
+    return [_booking_out(b) for b in rows]
+
+
+@router.post("/bookings/{booking_id}/cancel")
+def cancel_booking(booking_id: str, db: Session = Depends(get_db), u: User = Depends(current_user)):
+    b = db.get(Booking, booking_id)
+    if not b or b.user_id != u.id:
+        raise HTTPException(404, "Booking not found")
+    if not services.release(db, b, BookingStatus.cancelled):
+        raise HTTPException(409, "Booking is not pending")
+    return {"status": "cancelled"}

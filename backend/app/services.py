@@ -1,0 +1,147 @@
+from datetime import timedelta
+from typing import Optional
+
+from fastapi import HTTPException
+from sqlalchemy import delete, select, update
+from sqlalchemy.exc import IntegrityError
+from sqlalchemy.orm import Session
+
+from .config import settings
+from . import pii
+from .models import (AuditLog, Booking, BookingItem, BookingStatus, CnicClaim, Event,
+                     EventDay, Ticket, TicketCategory, now)
+
+
+def audit(db: Session, actor_id: Optional[str], action: str, detail: str = ""):
+    db.add(AuditLog(actor_id=actor_id, action=action, detail=detail))
+
+
+def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[str],
+            buyer_name: str = "", cnic: Optional[str] = None) -> Booking:
+    """Atomically reserve inventory. lines = [(inventory_id, qty)]."""
+    if idempotency_key:
+        existing = db.scalar(select(Booking).where(
+            Booking.user_id == user_id, Booking.idempotency_key == idempotency_key))
+        if existing:
+            return existing
+    total_qty = sum(q for _, q in lines)
+    if not lines or any(q < 1 for _, q in lines):
+        raise HTTPException(422, "Invalid quantity")
+    if total_qty > settings.max_tickets_per_booking:
+        raise HTTPException(422, f"Max {settings.max_tickets_per_booking} tickets per booking")
+
+    # Identity-verified matches: buyer's own CNIC + name required, exactly one ticket.
+    events = {}
+    for inv_id, _ in lines:
+        inv0 = db.get(TicketCategory, inv_id)
+        if not inv0:
+            raise HTTPException(404, "Unknown ticket category")
+        ev0 = db.get(Event, db.get(EventDay, inv0.event_day_id).event_id)
+        events[ev0.id] = ev0
+    id_event = next((e for e in events.values() if e.requires_cnic), None)
+    cnic_digits = None
+    if id_event:
+        if len(events) > 1:
+            raise HTTPException(422, "ID-verified matches must be booked on their own")
+        if total_qty != 1:
+            raise HTTPException(422, "This match allows one ticket per CNIC")
+        if not buyer_name.strip():
+            raise HTTPException(422, "Full name is required for this match")
+        try:
+            cnic_digits = pii.normalize_cnic(cnic or "")
+        except ValueError as e:
+            raise HTTPException(422, str(e))
+
+    booking = Booking(user_id=user_id, idempotency_key=idempotency_key, buyer_name=buyer_name.strip(),
+                      cnic_encrypted=pii.encrypt(cnic_digits) if cnic_digits else None,
+                      expires_at=now() + timedelta(minutes=settings.reservation_ttl_minutes))
+    db.add(booking)
+    total = 0
+    try:
+        for inv_id, qty in sorted(lines):  # stable order avoids deadlocks
+            inv = db.get(TicketCategory, inv_id)
+            if not inv:
+                raise HTTPException(404, "Unknown ticket category")
+            event = db.get(Event, db.get(EventDay, inv.event_day_id).event_id)
+            t = now()
+            if (not event.published
+                    or (event.sale_opens_at and t < event.sale_opens_at)
+                    or (event.sale_closes_at and t > event.sale_closes_at)):
+                raise HTTPException(409, "Sales are not open for this match")
+            # Single atomic statement: only succeeds if capacity remains.
+            res = db.execute(
+                update(TicketCategory)
+                .where(TicketCategory.id == inv_id,
+                       TicketCategory.sold + TicketCategory.reserved + qty <= TicketCategory.capacity)
+                .values(reserved=TicketCategory.reserved + qty))
+            if res.rowcount != 1:
+                raise HTTPException(409, "Not enough tickets available")
+            db.add(BookingItem(booking=booking, inventory_id=inv_id, quantity=qty,
+                               unit_price_pkr=inv.price_pkr))
+            total += qty * inv.price_pkr
+        booking.total_pkr = total
+        if cnic_digits:
+            db.flush()
+            db.add(CnicClaim(event_id=id_event.id, cnic_hash=pii.cnic_hash(cnic_digits), booking_id=booking.id))
+        db.commit()
+    except IntegrityError:
+        db.rollback()  # also undoes the inventory hold
+        raise HTTPException(409, "A ticket for this match is already booked with this CNIC")
+    except Exception:
+        db.rollback()
+        raise
+    return booking
+
+
+def release_cnic(db: Session, booking_id: str):
+    db.execute(delete(CnicClaim).where(CnicClaim.booking_id == booking_id))
+
+
+def release(db: Session, booking: Booking, new_status: BookingStatus):
+    """Release reserved stock for a pending booking (expiry/cancel). Idempotent."""
+    res = db.execute(update(Booking)
+                     .where(Booking.id == booking.id, Booking.status == BookingStatus.pending)
+                     .values(status=new_status))
+    if res.rowcount != 1:
+        db.rollback()
+        return False
+    for it in booking.items:
+        db.execute(update(TicketCategory).where(TicketCategory.id == it.inventory_id)
+                   .values(reserved=TicketCategory.reserved - it.quantity))
+    release_cnic(db, booking.id)
+    db.commit()
+    return True
+
+
+def expire_stale(db: Session) -> int:
+    from . import notifications
+    from .models import User
+    stale = db.scalars(select(Booking).where(
+        Booking.status == BookingStatus.pending, Booking.expires_at < now())).all()
+    n = 0
+    for b in stale:
+        if release(db, b, BookingStatus.expired):
+            n += 1
+            notifications.safe_send(db.get(User, b.user_id).email, "Booking expired",
+                                    f"Your reservation {b.id} expired because payment was not completed.")
+    return n
+
+
+def confirm(db: Session, booking: Booking) -> bool:
+    """Move reserved -> sold after verified payment. Idempotent; fails if already expired."""
+    res = db.execute(update(Booking)
+                     .where(Booking.id == booking.id, Booking.status == BookingStatus.pending)
+                     .values(status=BookingStatus.confirmed, confirmed_at=now()))
+    if res.rowcount != 1:
+        db.rollback()
+        return False
+    for it in booking.items:
+        db.execute(update(TicketCategory).where(TicketCategory.id == it.inventory_id)
+                   .values(reserved=TicketCategory.reserved - it.quantity,
+                           sold=TicketCategory.sold + it.quantity))
+        inv = db.get(TicketCategory, it.inventory_id)
+        for _ in range(it.quantity):  # one unique ticket per admission, same transaction
+            db.add(Ticket(booking_id=booking.id, inventory_id=it.inventory_id,
+                          event_day_id=inv.event_day_id))
+    db.commit()
+    return True

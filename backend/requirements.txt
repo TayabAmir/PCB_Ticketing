@@ -1,0 +1,16 @@
+fastapi
+uvicorn[standard]
+sqlalchemy>=2
+alembic
+psycopg[binary]
+pydantic-settings
+pyjwt
+passlib[bcrypt]
+bcrypt<4.1
+email-validator
+pytest
+httpx
+qrcode[pil]
+reportlab<4.3
+celery[redis]
+cryptography

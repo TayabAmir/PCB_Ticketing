@@ -1,0 +1,50 @@
+"use client";
+import { useEffect, useState } from "react";
+import { api } from "@/lib/api";
+import { pkr } from "@/lib/format";
+import { Card, ErrorNote, EventDayPicker, Kpi, useAdminEvents } from "@/components/admin";
+
+interface Sales { rows: { category: string; capacity: number; sold: number; reserved: number; revenue_pkr: number }[]; totals: { capacity: number; sold: number; revenue_pkr: number; refunded_pkr: number } }
+interface Line { date: string; tickets: number; revenue_pkr: number }
+
+export default function Overview() {
+  const s = useAdminEvents();
+  const [sales, setSales] = useState<Sales | null>(null); const [line, setLine] = useState<Line[]>([]);
+  const [pending, setPending] = useState(0); const [refunds, setRefunds] = useState(0); const [err, setErr] = useState("");
+  useEffect(() => {
+    if (!s.eventId) return;
+    Promise.all([api<Sales>(`/admin/reports/sales?event_id=${s.eventId}`), api<Line[]>("/admin/reports/sales-timeline"), api<{ by_status: Record<string, number> }>("/admin/payments?limit=1"), api<{ status: string }[]>("/admin/refunds")])
+      .then(([a, b, c, d]) => { setSales(a); setLine(b); setPending(c.by_status.initiated ?? 0); setRefunds(d.filter((r) => r.status === "requested").length); })
+      .catch((e) => setErr(e.message));
+  }, [s.eventId]);
+
+  const byCat = Object.values((sales?.rows ?? []).reduce<Record<string, { name: string; cap: number; sold: number }>>((m, r) => { (m[r.category] ||= { name: r.category, cap: 0, sold: 0 }); m[r.category].cap += r.capacity; m[r.category].sold += r.sold + r.reserved; return m; }, {}));
+  const max = Math.max(1, ...line.map((l) => l.tickets));
+  return (
+    <>
+      <h1>Overview</h1>
+      <ErrorNote e={err} />
+      <EventDayPicker s={s} withDay={false} />
+      <div className="kpis">
+        <Kpi label="Revenue" value={pkr(sales?.totals.revenue_pkr ?? 0)} sub={sales?.totals.refunded_pkr ? `${pkr(sales.totals.refunded_pkr)} refunded` : undefined} />
+        <Kpi label="Tickets sold" value={(sales?.totals.sold ?? 0).toLocaleString()} sub={`of ${(sales?.totals.capacity ?? 0).toLocaleString()}`} />
+        <Kpi label="Pending payments" value={pending} sub="awaiting payment" />
+        <Kpi label="Refund requests" value={refunds} sub="needs review" />
+      </div>
+      <div className="row2">
+        <Card title="Tickets confirmed per day">
+          {line.length === 0 ? <p className="muted small">No confirmed sales yet.</p> :
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 140 }}>
+              {line.map((l) => <div key={l.date} style={{ flex: 1, textAlign: "center" }} title={`${l.date}: ${l.tickets} tickets, ${pkr(l.revenue_pkr)}`}>
+                <div style={{ background: "var(--g700)", height: Math.max(4, (l.tickets / max) * 110), borderRadius: 3 }} />
+                <div className="small muted" style={{ marginTop: 4 }}>{l.date.slice(5)}</div></div>)}
+            </div>}
+        </Card>
+        <Card title="Fill rate by stand type">
+          {byCat.map((c) => { const pct = c.cap ? Math.round((c.sold / c.cap) * 100) : 0; return (
+            <div key={c.name} style={{ marginBottom: 8 }}><div className="small">{c.name} <span style={{ float: "right" }}>{pct}%</span></div><div className="bar"><i style={{ width: `${pct}%` }} /></div></div>); })}
+        </Card>
+      </div>
+    </>
+  );
+}
