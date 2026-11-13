@@ -17,7 +17,7 @@ export default function Matches() {
           <td>{e.days.map((d) => fmtDate(d.starts_at)).join(", ")}</td>
           <td><StatusTag s={e.published ? "published" : "draft"} /></td>
           <td><label><input type="checkbox" checked={e.requires_cnic} onChange={(x) => run(() => api(`/admin/events/${e.id}/requires-cnic?value=${x.target.checked}`, { method: "PUT" }))} /> {e.requires_cnic ? "Yes" : "No"}</label></td>
-          <td><button className={`btn btn-sm ${e.published ? "btn-outline" : "btn-primary"}`} onClick={() => run(() => api(`/admin/events/${e.id}/publish?published=${!e.published}`, { method: "POST" }))}>{e.published ? "Unpublish" : "Publish"}</button></td>
+          <td style={{ whiteSpace: "nowrap" }}><Link href={`/admin/matches/${e.id}/edit`} className="btn btn-outline btn-sm">Edit</Link>{" "}<button className={`btn btn-sm ${e.published ? "btn-outline" : "btn-primary"}`} onClick={() => run(() => api(`/admin/events/${e.id}/publish?published=${!e.published}`, { method: "POST" }))}>{e.published ? "Unpublish" : "Publish"}</button>{" "}<button className="btn btn-sm btn-outline" style={{ color: "#a32020", borderColor: "#a32020" }} onClick={() => { if (confirm(`Delete "${e.name}"? This can't be undone.`)) void run(() => api(`/admin/events/${e.id}`, { method: "DELETE" })); }}>Delete</button></td>
         </tr>)}
       </tbody></table></div>
       <p className="small muted" style={{ marginTop: 10 }}>Turning on CNIC verification applies to new bookings only. Existing bookings keep their details.</p>

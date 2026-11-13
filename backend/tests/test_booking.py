@@ -101,3 +101,29 @@ def test_sale_window_enforced(client, customer_headers, match):
         ev.sale_closes_at = now() + timedelta(days=1)
         db.commit()
     assert book(client, customer_headers, match["inv"], 1).status_code == 200
+
+
+def test_admin_edit_and_delete_event(client, admin_headers, customer_headers, match):
+    ev = client.get("/api/admin/events", headers=admin_headers).json()[0]["id"]
+    d = client.get(f"/api/admin/events/{ev}", headers=admin_headers).json()
+    day = d["days"][0]
+    r = client.patch(f"/api/admin/events/{ev}", headers=admin_headers, json={
+        "name": "Renamed", "sale_opens_at": "2030-01-01T00:00:00Z",
+        "days": [{"id": day["id"], "starts_at": "2030-02-01T10:00:00Z"}, {"starts_at": "2030-02-02T10:00:00Z"}]})
+    assert r.status_code == 200
+    d = client.get(f"/api/admin/events/{ev}", headers=admin_headers).json()
+    assert d["name"] == "Renamed" and len(d["days"]) == 2 and len(d["inventory"]) == 2  # new day cloned stands
+    # clear sale opening via explicit null
+    client.patch(f"/api/admin/events/{ev}", headers=admin_headers, json={"sale_opens_at": None})
+    assert client.get(f"/api/admin/events/{ev}", headers=admin_headers).json()["sale_opens_at"] is None
+    # bookings block delete and day removal
+    assert book(client, customer_headers, match["inv"], 1).status_code == 200
+    assert client.delete(f"/api/admin/events/{ev}", headers=admin_headers).status_code == 409
+    assert client.patch(f"/api/admin/events/{ev}", headers=admin_headers,
+                        json={"days": [{"id": d["days"][1]["id"], "starts_at": "2030-02-02T10:00:00Z"}]}).status_code == 409
+
+
+def test_delete_event_without_bookings(client, admin_headers, match):
+    ev = client.get("/api/admin/events", headers=admin_headers).json()[0]["id"]
+    assert client.delete(f"/api/admin/events/{ev}", headers=admin_headers).status_code == 200
+    assert client.get("/api/admin/events", headers=admin_headers).json() == []

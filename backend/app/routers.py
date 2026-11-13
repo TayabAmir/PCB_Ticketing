@@ -3,14 +3,14 @@ from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException
 from pydantic import BaseModel, EmailStr
-from sqlalchemy import select
+from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
 from . import services
 from .config import settings
 from .db import get_db
-from .models import (Booking, BookingStatus, Enclosure, Event, EventDay, Role,
-                     TicketCategory, User, Venue)
+from .models import (Booking, BookingItem, BookingStatus, CnicClaim, Enclosure, Event, EventDay,
+                     GateAssignment, Role, ScanLog, TicketCategory, User, Venue)
 from .ratelimit import by_ip, check
 from .security import (current_user, hash_password, make_token, require_roles,
                        verify_password)
@@ -124,6 +124,126 @@ def create_event(b: EventIn, db: Session = Depends(get_db), a: User = Depends(ad
     services.audit(db, a.id, "event.create", b.name)
     db.commit()
     return {"id": ev.id, "day_ids": [d.id for d in ev.days]}
+
+
+class DayIn(BaseModel):
+    id: Optional[str] = None
+    starts_at: datetime
+
+
+class EventPatch(BaseModel):
+    name: Optional[str] = None
+    sale_opens_at: Optional[datetime] = None
+    sale_closes_at: Optional[datetime] = None
+    requires_cnic: Optional[bool] = None
+    days: Optional[list[DayIn]] = None
+
+
+def _day_has_sales(db: Session, day_id: str) -> bool:
+    return db.scalar(select(BookingItem.id).join(TicketCategory, BookingItem.inventory_id == TicketCategory.id)
+                     .where(TicketCategory.event_day_id == day_id).limit(1)) is not None
+
+
+@router.get("/admin/events/{event_id}")
+def admin_event_detail(event_id: str, db: Session = Depends(get_db), a: User = Depends(admin)):
+    ev = db.get(Event, event_id)
+    if not ev:
+        raise HTTPException(404, "Event not found")
+    days = sorted(ev.days, key=lambda d: d.starts_at)
+    rows = db.scalars(select(TicketCategory).where(TicketCategory.event_day_id.in_([d.id for d in days]))).all()
+    return {"id": ev.id, "name": ev.name, "venue_id": ev.venue_id, "published": ev.published,
+            "requires_cnic": ev.requires_cnic, "sale_opens_at": ev.sale_opens_at,
+            "sale_closes_at": ev.sale_closes_at,
+            "days": [{"id": d.id, "starts_at": d.starts_at, "has_sales": _day_has_sales(db, d.id)} for d in days],
+            "inventory": [{"id": r.id, "event_day_id": r.event_day_id, "enclosure_id": r.enclosure_id,
+                           "price_pkr": r.price_pkr, "capacity": r.capacity, "sold": r.sold,
+                           "reserved": r.reserved} for r in rows]}
+
+
+@router.patch("/admin/events/{event_id}")
+def update_event(event_id: str, b: EventPatch, db: Session = Depends(get_db), a: User = Depends(admin)):
+    ev = db.get(Event, event_id)
+    if not ev:
+        raise HTTPException(404, "Event not found")
+    sent = b.model_fields_set
+    if "name" in sent and b.name is not None:
+        if not b.name.strip():
+            raise HTTPException(422, "Match name is required")
+        ev.name = b.name.strip()
+    if "sale_opens_at" in sent:
+        ev.sale_opens_at = b.sale_opens_at
+    if "sale_closes_at" in sent:
+        ev.sale_closes_at = b.sale_closes_at
+    if ev.sale_opens_at and ev.sale_closes_at and ev.sale_closes_at <= ev.sale_opens_at:
+        raise HTTPException(422, "Sales must close after they open")
+    if b.requires_cnic is not None:
+        ev.requires_cnic = b.requires_cnic
+    if b.days is not None:
+        if not b.days:
+            raise HTTPException(422, "A match needs at least one day")
+        existing = {d.id: d for d in ev.days}
+        keep = {d.id for d in b.days if d.id}
+        if keep - existing.keys():
+            raise HTTPException(404, "Unknown match day")
+        for d in list(ev.days):
+            if d.id not in keep:
+                if _day_has_sales(db, d.id):
+                    raise HTTPException(409, "A day with bookings can't be removed")
+                db.execute(delete(TicketCategory).where(TicketCategory.event_day_id == d.id))
+                db.execute(update(ScanLog).where(ScanLog.event_day_id == d.id).values(event_day_id=None))
+                db.execute(delete(GateAssignment).where(GateAssignment.event_day_id == d.id))
+                db.delete(d)
+        template = next((existing[i.id] for i in b.days if i.id), None)
+        tmpl_rows = db.scalars(select(TicketCategory).where(
+            TicketCategory.event_day_id == template.id)).all() if template else []
+        for din in b.days:
+            if din.id:
+                existing[din.id].starts_at = din.starts_at
+            else:
+                nd = EventDay(event_id=ev.id, starts_at=din.starts_at)
+                db.add(nd)
+                db.flush()
+                for r in tmpl_rows:
+                    db.add(TicketCategory(event_day_id=nd.id, enclosure_id=r.enclosure_id,
+                                          category_name=r.category_name, price_pkr=r.price_pkr,
+                                          capacity=r.capacity))
+    services.audit(db, a.id, "event.update", event_id)
+    db.commit()
+    return {"id": ev.id}
+
+
+@router.delete("/admin/events/{event_id}")
+def delete_event(event_id: str, db: Session = Depends(get_db), a: User = Depends(admin)):
+    ev = db.get(Event, event_id)
+    if not ev:
+        raise HTTPException(404, "Event not found")
+    day_ids = [d.id for d in ev.days]
+    if any(_day_has_sales(db, i) for i in day_ids):
+        raise HTTPException(409, "This match has bookings and can't be deleted. Unpublish it instead.")
+    db.execute(delete(TicketCategory).where(TicketCategory.event_day_id.in_(day_ids)))
+    db.execute(update(ScanLog).where(ScanLog.event_day_id.in_(day_ids)).values(event_day_id=None))
+    db.execute(delete(GateAssignment).where(GateAssignment.event_day_id.in_(day_ids)))
+    db.execute(delete(CnicClaim).where(CnicClaim.event_id == event_id))
+    for d in list(ev.days):
+        db.delete(d)
+    db.delete(ev)
+    services.audit(db, a.id, "event.delete", f"{event_id} {ev.name}")
+    db.commit()
+    return {"deleted": True}
+
+
+@router.delete("/admin/inventory/{inventory_id}")
+def delete_inventory(inventory_id: str, db: Session = Depends(get_db), a: User = Depends(admin)):
+    inv = db.get(TicketCategory, inventory_id)
+    if not inv:
+        raise HTTPException(404, "Inventory not found")
+    if inv.sold or inv.reserved or db.scalar(select(BookingItem.id).where(
+            BookingItem.inventory_id == inv.id).limit(1)):
+        raise HTTPException(409, "This stand already has bookings and can't be removed from the match")
+    db.delete(inv)
+    services.audit(db, a.id, "inventory.delete", inventory_id)
+    db.commit()
+    return {"deleted": True}
 
 
 @router.post("/admin/events/{event_id}/publish")
