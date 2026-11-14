@@ -44,6 +44,11 @@ TEAM_NAMES = {"pk": "Pakistan", "in": "India", "gb-eng": "England", "au": "Austr
               "gb-sct": "Scotland"}
 
 
+def _t12(dt) -> str:
+    """12-hour clock, e.g. '7:00 pm'."""
+    return dt.strftime("%I:%M %p").lstrip("0").lower()
+
+
 def _flag(c, code, x, y, w, h):
     f = ASSETS / "flags" / f"{code}.png"
     if f.exists():
@@ -110,7 +115,7 @@ def _draw_ticket(c, d, n, total, w, h, city):
         c.drawCentredString(w / 2, h - 138, sub)
     c.setFont("Helvetica-Bold", 10)
     when = d["starts_at"].astimezone(PKT)
-    c.drawCentredString(w / 2, h - 156, f"{when:%a %d %b %Y} \u00b7 {when:%H:%M} PKT \u00b7 {d['venue']}{', ' + city if city else ''}")
+    c.drawCentredString(w / 2, h - 156, f"{when:%a %d %b %Y} \u00b7 {_t12(when)} PKT \u00b7 {d['venue']}{', ' + city if city else ''}")
     # details grid
     y = h - 210
     _label_value(c, 36, y, "STAND", d["enclosure"])
