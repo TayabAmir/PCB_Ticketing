@@ -62,7 +62,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
   }
 
   const day = event.days.find((d) => d.id === dayId);
-  const now = useNow([event.sale_opens_at, event.sale_closes_at]);
+  const now = useNow([event.sale_opens_at, event.sale_closes_at], [event.sale_opens_at]);
   const sale = saleState(event.sale_opens_at, event.sale_closes_at, now);
   const notOpen = sale.state !== "open";
   return (

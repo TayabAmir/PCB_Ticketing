@@ -23,7 +23,8 @@ export default function Fixtures({ events }: { events: EventSummary[] }) {
   const [cat, setCat] = useState<"men" | "women">("men");
   const [status, setStatus] = useState<MatchStatus | "all">("all");
   const moments = useMemo(() => events.flatMap((e) => [e.sale_opens_at, e.sale_closes_at]), [events]);
-  const now = useNow(moments);
+  const openings = useMemo(() => events.map((e) => e.sale_opens_at), [events]);
+  const now = useNow(moments, openings);
   const rows = useMemo(() => events
     .map((e) => ({ e, st: matchStatus(e.days, new Date(now)) }))
     .filter((r) => (r.e.category ?? "men") === cat && (status === "all" || r.st === status))
