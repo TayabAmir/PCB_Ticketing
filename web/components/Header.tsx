@@ -7,7 +7,7 @@ export default function Header() {
   return (
     <header className="topbar">
       <div className="container">
-        <Link href="/" className="brand">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="logo" src="/pcb-logo.png" alt="PCB" width={38} height={38} /><span className="brand-long">Pakistan Cricket Tickets</span><span className="brand-short">PCB Tickets</span></Link>
+        <Link href="/" className="brand">{/* eslint-disable-next-line @next/next/no-img-element */}<img className="logo" src="/pcb-logo.svg" alt="PCB" width={38} height={38} /><span className="brand-long">Pakistan Cricket Tickets</span><span className="brand-short">PCB Tickets</span></Link>
         <nav className="nav" aria-label="Main">
           <Link href="/#fixtures" className="hide-sm">Fixtures</Link>
           {me && <Link href="/account/tickets">My tickets</Link>}

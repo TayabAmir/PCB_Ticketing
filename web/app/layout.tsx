@@ -11,7 +11,7 @@ export async function generateMetadata(): Promise<Metadata> {
     title: site?.site_name ?? "Pakistan Cricket Tickets",
     description: `Official digital tickets for matches${site?.venue ? ` at ${site.venue}${site.city ? `, ${site.city}` : ""}` : ""}.`,
     manifest: "/manifest.webmanifest",
-    icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
+    icons: { icon: [{ url: "/pcb-logo.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/icon-192.png" },
   };
 }
 export const viewport: Viewport = { themeColor: "#01411C", width: "device-width", initialScale: 1 };
