@@ -1,4 +1,6 @@
 from fastapi import FastAPI
+from fastapi.responses import JSONResponse
+from sqlalchemy.exc import TimeoutError as SATimeout
 
 from .payments.routes import router as payments_router
 from .gates import router as gates_router
@@ -30,6 +32,13 @@ async def security_headers(request, call_next):
     if prod:
         resp.headers.setdefault("Strict-Transport-Security", "max-age=31536000; includeSubDomains")
     return resp
+
+@app.exception_handler(SATimeout)
+async def busy(request, exc):
+    """All database connections are in use: tell the client to retry instead of failing with a 500."""
+    return JSONResponse({"detail": "The system is busy. Please try again in a moment."}, status_code=503,
+                        headers={"Retry-After": "2"})
+
 
 app.include_router(router, prefix="/api")
 app.include_router(payments_router, prefix="/api")

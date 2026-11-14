@@ -147,6 +147,14 @@ def refund_unfulfilled(db: Session, tx: PaymentTransaction) -> PaymentTransactio
 
 
 def _notify_confirmed(db: Session, booking: Booking):
+    from ..config import settings
+    if settings.email_async:  # production: building the PDF and sending the email happen on the Celery worker
+        try:
+            from ..tasks import send_ticket_email_task
+            send_ticket_email_task.apply_async((booking.id,), retry=False)
+            return
+        except Exception:  # noqa: BLE001  broker unreachable: fall back to doing it here
+            pass
     from ..tickets import pdf_filename, ticket_pdf
     user = db.get(User, booking.user_id)
     pdf = ticket_pdf(db, booking)

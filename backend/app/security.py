@@ -39,6 +39,9 @@ def current_user(cred: HTTPAuthorizationCredentials = Depends(bearer),
     user = db.get(User, data["sub"])
     if not user:
         raise HTTPException(401, "Unknown user")
+    # Give the connection back now. Otherwise this request would hold a pooled connection while it waits for a
+    # worker thread to run the endpoint, and under load the threads and connections deadlock each other.
+    db.commit()
     return user
 
 

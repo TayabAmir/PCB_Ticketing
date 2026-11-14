@@ -7,6 +7,9 @@ class Settings(BaseSettings):
     jwt_expire_minutes: int = 60 * 12
     org_name: str = "Pakistan Cricket Board"
     site_name: str = "Pakistan Cricket Tickets"
+    db_pool_size: int = 10  # connections kept per worker process
+    db_max_overflow: int = 10  # extra connections allowed per worker under bursts
+    db_pool_timeout: int = 10  # seconds a request waits for a connection before answering "busy" (503)
     reservation_ttl_minutes: int = 10
     max_tickets_per_booking: int = 6
     payment_provider: str = "mock"  # mock | safepay

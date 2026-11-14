@@ -17,3 +17,5 @@ next-env.d.ts
 .claude/
 .DS_Store
 celerybeat-schedule*
+loadtest/data.json
+loadtest/results.json

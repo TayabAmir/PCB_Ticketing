@@ -35,7 +35,7 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
         raise HTTPException(422, f"Max {settings.max_tickets_per_booking} tickets per booking")
 
     # Identity-verified matches: buyer's own CNIC + name required, exactly one ticket.
-    events = {}
+    events, invs = {}, {}
     cur = datetime.now(timezone.utc)
     for inv_id, _ in lines:
         inv0 = db.get(TicketCategory, inv_id)
@@ -48,6 +48,7 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
         if cur > _aware(day0.starts_at) + timedelta(days=1):
             raise HTTPException(409, "This match day has already taken place")
         events[ev0.id] = ev0
+        invs[inv_id] = inv0
     for ev0 in events.values():
         opens, closes = _aware(ev0.sale_opens_at), _aware(ev0.sale_closes_at)
         if not opens or cur < opens:
@@ -68,17 +69,31 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
         except ValueError as e:
             raise HTTPException(422, str(e))
 
+    # Cheap availability check WITHOUT locking: once a stand is sold out, the stampede of later requests is
+    # answered immediately and never queues on the stand's counter row.
+    for inv_id, qty in lines:
+        inv0 = invs[inv_id]
+        if inv0.capacity - inv0.sold - inv0.reserved < qty:
+            raise HTTPException(409, "Not enough tickets available")
+
     booking = Booking(user_id=user_id, idempotency_key=idempotency_key, buyer_name=buyer_name.strip(),
                       cnic_encrypted=pii.encrypt(cnic_digits) if cnic_digits else None,
                       expires_at=now() + timedelta(minutes=settings.reservation_ttl_minutes))
     db.add(booking)
     total = 0
     try:
+        for inv_id, qty in lines:
+            inv = invs[inv_id]
+            db.add(BookingItem(booking=booking, inventory_id=inv_id, quantity=qty, unit_price_pkr=inv.price_pkr))
+            total += qty * inv.price_pkr
+        booking.total_pkr = total
+        db.flush()  # every INSERT happens first (booking, items, CNIC claim) ...
+        if cnic_digits:
+            db.add(CnicClaim(event_id=id_event.id, cnic_hash=pii.cnic_hash(cnic_digits), booking_id=booking.id))
+            db.flush()
+        # ... and the contended stand counter is locked LAST, held only for this statement and the commit.
         for inv_id, qty in sorted(lines):  # stable order avoids deadlocks
-            inv = db.get(TicketCategory, inv_id)
-            if not inv:
-                raise HTTPException(404, "Unknown ticket category")
-            # Single atomic statement: only succeeds if capacity remains.
+            # Single atomic statement: only succeeds if capacity remains (the authoritative oversell guard).
             res = db.execute(
                 update(TicketCategory)
                 .where(TicketCategory.id == inv_id,
@@ -86,13 +101,6 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
                 .values(reserved=TicketCategory.reserved + qty))
             if res.rowcount != 1:
                 raise HTTPException(409, "Not enough tickets available")
-            db.add(BookingItem(booking=booking, inventory_id=inv_id, quantity=qty,
-                               unit_price_pkr=inv.price_pkr))
-            total += qty * inv.price_pkr
-        booking.total_pkr = total
-        if cnic_digits:
-            db.flush()
-            db.add(CnicClaim(event_id=id_event.id, cnic_hash=pii.cnic_hash(cnic_digits), booking_id=booking.id))
         db.commit()
     except IntegrityError:
         db.rollback()  # also undoes the inventory hold
@@ -153,12 +161,14 @@ def confirm(db: Session, booking: Booking) -> bool:
         db.rollback()
         return False
     for it in booking.items:
-        db.execute(update(TicketCategory).where(TicketCategory.id == it.inventory_id)
-                   .values(reserved=TicketCategory.reserved - it.quantity,
-                           sold=TicketCategory.sold + it.quantity))
         inv = db.get(TicketCategory, it.inventory_id)
         for _ in range(it.quantity):  # one unique ticket per admission, same transaction
             db.add(Ticket(booking_id=booking.id, inventory_id=it.inventory_id,
                           event_day_id=inv.event_day_id))
+    db.flush()  # tickets inserted first; the contended stand counter is locked last, only until the commit
+    for it in sorted(booking.items, key=lambda i: i.inventory_id):
+        db.execute(update(TicketCategory).where(TicketCategory.id == it.inventory_id)
+                   .values(reserved=TicketCategory.reserved - it.quantity,
+                           sold=TicketCategory.sold + it.quantity))
     db.commit()
     return True
