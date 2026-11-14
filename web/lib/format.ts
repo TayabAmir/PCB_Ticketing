@@ -12,13 +12,13 @@ export function saleState(opens: string | null, closes: string | null, now = Dat
 }
 export const fmtDateTime = (iso: string) => `${fmtDate(iso)}, ${fmtTime(iso)}`;
 
-export type MatchStatus = "live" | "upcoming" | "completed";
+export type MatchStatus = "ongoing" | "upcoming" | "completed";
 const dayKey = (d: Date) => Number(d.toLocaleDateString("en-CA", { timeZone: "Asia/Karachi" }).replaceAll("-", ""));
 export function matchStatus(days: { starts_at: string }[], now = new Date()): MatchStatus {
   if (!days.length) return "upcoming";
   const ks = days.map((d) => dayKey(new Date(d.starts_at))).sort((a, b) => a - b);
   const today = dayKey(now);
   if (today > ks[ks.length - 1]) return "completed";
-  if (today >= ks[0]) return "live";
+  if (today >= ks[0]) return "ongoing";
   return "upcoming";
 }

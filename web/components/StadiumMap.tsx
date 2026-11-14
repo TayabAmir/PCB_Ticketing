@@ -78,6 +78,11 @@ export default function StadiumMap({ venue, stands, selected, onSelect }: { venu
              onClick={() => !out && onSelect(s.code)} onKeyDown={(e) => { if (!out && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(s.code); } }}>
             <title>{s.name}</title>
             <path d={arc(s.a0, s.a1, R0, rb)} fill={CAT_COLOR[s.cat]} />
+            {selected === s.code && <>
+              {/* Selection ring drawn inside the stand's own outline (clipped), so nothing next to it can cover it. */}
+              <clipPath id={`clip-${s.code}`}><path d={arc(s.a0, s.a1, R0, rb)} /></clipPath>
+              <path d={arc(s.a0, s.a1, R0, rb)} clipPath={`url(#clip-${s.code})`} pointerEvents="none" style={{ fill: "none", stroke: "var(--g900)", strokeWidth: 7, strokeLinejoin: "miter" }} />
+            </>}
             <Label a0={s.a0} a1={s.a1} ra={R0} rb={rb} lines={lines} fill={dark ? "#3a2f00" : "#fff"} fs={fs} />
           </g>);
   };

@@ -68,7 +68,7 @@ button{font:inherit;cursor:pointer}
 .legend span{display:flex;align-items:center;gap:6px;font-size:12px;color:#33423a}
 .legend i{width:11px;height:11px;border-radius:2px;display:inline-block}
 .seg{cursor:pointer;outline:none;-webkit-tap-highlight-color:transparent}.seg:focus,.seg:focus-visible{outline:none}.seg path{stroke:#fff;stroke-width:1}.seg:hover path{opacity:.85}
-.seg.sel path{stroke:var(--g900);stroke-width:3}.seg.out{cursor:not-allowed}.seg.out path{fill:#cfd3d0!important}
+.seg.sel path{stroke:#fff;stroke-width:1}.seg.out{cursor:not-allowed}.seg.out path{fill:#cfd3d0!important}
 .gate circle{fill:#6b6b6b}.gate.on circle{fill:var(--g900)}
 .panel{background:var(--g25);border-top:1px solid var(--line);padding:16px 0}
 .panelgrid{display:grid;grid-template-columns:1.3fr 1fr 1fr;gap:18px;align-items:center}
@@ -175,8 +175,7 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 .chips{display:flex;gap:6px;flex-wrap:wrap}
 .chip{padding:6px 14px;border-radius:999px;border:1px solid #b9cfc0;background:#fff;color:var(--g900);font-size:13px;font-weight:600;display:inline-flex;align-items:center;gap:6px}
 .chip.on{background:var(--g50);border-color:var(--g900)}
-.dot{width:8px;height:8px;border-radius:50%;background:#d12c2c;display:inline-block}
-.tag.live{background:#fde8e8;color:#a32020}
+.tag.ongoing{background:#fff3d6;color:#8a5a00}
 @media(max-width:720px){.steps{grid-template-columns:1fr}}
 
 .fx-list{display:grid;gap:16px}
@@ -190,7 +189,7 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 .fx-team .nm{font-size:26px;font-weight:800;text-transform:uppercase;letter-spacing:.01em;line-height:1.1;color:var(--g900)}
 .fx-team .flag,.fx-team .flag-badge{flex:none}
 .fx-pill{background:#eef0ee;color:#555;font-weight:700;font-size:13px;letter-spacing:.04em;text-transform:uppercase;padding:6px 14px;border-radius:4px}
-.fx-pill.live{background:#fde8e8;color:#a32020}.fx-pill.upcoming{background:var(--g50);color:var(--g900)}
+.fx-pill.ongoing{background:#fff3d6;color:#8a5a00}.fx-pill.upcoming{background:var(--g50);color:var(--g900)}
 .fx-time{color:#444;font-size:15px}
 .fx-bottom{display:grid;grid-template-columns:1fr auto 1fr;align-items:center;gap:16px;padding:14px 20px;border-top:1px solid #e6ebe8}
 .fx-info{grid-column:2;text-align:center;font-size:15px;line-height:1.5}
