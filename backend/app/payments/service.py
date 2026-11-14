@@ -44,6 +44,9 @@ def handle_event(db: Session, provider: str, ev: WebhookEventData) -> str:
         db.commit()
         return "unknown_payment"
     if ev.status == "paid":
+        if tx.status not in (PaymentStatus.initiated, PaymentStatus.failed):
+            db.commit()  # repeat/late notification for a payment that is already settled: never overwrite its state
+            return "ignored"
         if ev.amount_pkr is not None and ev.amount_pkr != tx.amount_pkr:
             tx.status = PaymentStatus.paid_unfulfilled  # amount mismatch -> manual review
             db.commit()
@@ -101,6 +104,10 @@ def decide_refund(db: Session, refund: RefundRequest, approve: bool) -> RefundRe
         PaymentTransaction.booking_id == booking.id, PaymentTransaction.status == PaymentStatus.paid))
     if not tx:
         raise HTTPException(409, "No paid transaction to refund")
+    redeemed = db.scalar(select(Ticket).where(Ticket.booking_id == booking.id,
+                                              Ticket.status == TicketStatus.redeemed))
+    if redeemed:  # checked BEFORE any money moves
+        raise HTTPException(409, "Booking has redeemed tickets; cannot refund")
     # Claim the refund atomically first so a double-click can't refund twice.
     claimed = db.execute(update(RefundRequest).where(
         RefundRequest.id == refund.id, RefundRequest.status == RefundStatus.requested
@@ -111,11 +118,6 @@ def decide_refund(db: Session, refund: RefundRequest, approve: bool) -> RefundRe
     if not get_provider().refund(tx.provider_ref, tx.amount_pkr):
         db.rollback()
         raise HTTPException(502, "Provider refund failed")
-    redeemed = db.scalar(select(Ticket).where(Ticket.booking_id == booking.id,
-                                              Ticket.status == TicketStatus.redeemed))
-    if redeemed:
-        db.rollback()
-        raise HTTPException(409, "Booking has redeemed tickets; cannot refund")
     db.execute(update(Ticket).where(Ticket.booking_id == booking.id).values(status=TicketStatus.void))
     tx.status = PaymentStatus.refunded
     booking.status = BookingStatus.refunded
@@ -125,6 +127,23 @@ def decide_refund(db: Session, refund: RefundRequest, approve: bool) -> RefundRe
                    .values(sold=TicketCategory.sold - it.quantity))
     db.commit()
     return refund
+
+
+def refund_unfulfilled(db: Session, tx: PaymentTransaction) -> PaymentTransaction:
+    """Refund money received for a booking that could not be confirmed (paid after expiry, amount mismatch)."""
+    if tx.status != PaymentStatus.paid_unfulfilled:
+        raise HTTPException(409, "Only unfulfilled payments can be refunded this way")
+    claimed = db.execute(update(PaymentTransaction).where(
+        PaymentTransaction.id == tx.id, PaymentTransaction.status == PaymentStatus.paid_unfulfilled
+    ).values(status=PaymentStatus.refunded)).rowcount
+    if claimed != 1:
+        db.rollback()
+        raise HTTPException(409, "Payment already handled")
+    if not get_provider().refund(tx.provider_ref, tx.amount_pkr):
+        db.rollback()
+        raise HTTPException(502, "Provider refund failed")
+    db.commit()
+    return tx
 
 
 def _notify_confirmed(db: Session, booking: Booking):

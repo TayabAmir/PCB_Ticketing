@@ -13,7 +13,8 @@ interface StandRow { on: boolean; price: string; cap: string }
 interface Detail { id: string; name: string; category: string; home_team: string | null; away_team: string | null; match_format: string | null; match_number: number | null; series: string | null; venue_id: string; published: boolean; requires_cnic: boolean; sale_opens_at: string | null; sale_closes_at: string | null;
   days: { id: string; starts_at: string; has_sales: boolean }[];
   inventory: { id: string; event_day_id: string; enclosure_id: string; price_pkr: number; capacity: number; sold: number; reserved: number }[] }
-const local = (iso: string | null) => { if (!iso) return ""; const d = new Date(iso); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
+// All match and sale times are entered and shown in Pakistan time (UTC+5, no DST), whatever the admin's computer clock says.
+const local = (iso: string | null) => (iso ? new Date(iso).toLocaleString("sv-SE", { timeZone: "Asia/Karachi" }).replace(" ", "T").slice(0, 16) : "");
 
 export default function MatchForm({ eventId }: { eventId?: string }) {
   const editing = !!eventId;
@@ -53,7 +54,7 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
     })));
     setHeld(Object.fromEntries(venue.enclosures.map((e) => [e.id, Math.max(0, ...inv.filter((r) => r.enclosure_id === e.id).map((r) => r.sold + r.reserved))])));
   }, [venue, detail, editing]);
-  const iso = (v: string) => new Date(v).toISOString();
+  const iso = (v: string) => new Date(`${v}:00+05:00`).toISOString();
   const cats = Array.from(new Set(venue?.enclosures.map((x) => x.category) ?? []));
   const setCatPrice = (cat: string, price: string) => setRows((r) => Object.fromEntries(Object.entries(r).map(([id, row]) => [id, venue?.enclosures.find((x) => x.id === id)?.category === cat ? { ...row, price } : row])));
   const setRow = (id: string, p: Partial<StandRow>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...p } }));
@@ -132,7 +133,7 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
       <section className="card sect">
         <h3>Schedule</h3>
         <label className="field" style={{ maxWidth: 320 }}><span>Venue</span><select className="input" disabled={editing} value={venueId} onChange={(e) => setVenueId(e.target.value)}>{venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
-        <div className="small muted" style={{ marginBottom: 6 }}>Match days (start time)</div>
+        <div className="small muted" style={{ marginBottom: 6 }}>Match days (start time, Pakistan time)</div>
         {days.map((d, i) => <div key={i} style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
           <input className="input" style={{ maxWidth: 260 }} type="datetime-local" aria-label={`Day ${i + 1}`} value={d} onChange={(e) => setDays(days.map((x, j) => (j === i ? e.target.value : x)))} />
           {days.length > 1 && !detail?.days.find((x) => x.id === dayIds[i])?.has_sales && <button type="button" className="btn btn-outline btn-sm" onClick={() => { setDays(days.filter((_, j) => j !== i)); setDayIds(dayIds.filter((_, j) => j !== i)); }}>Remove</button>}
@@ -146,8 +147,8 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
         <h3>Ticket sales</h3>
         <p className="small muted" style={{ margin: "0 0 10px" }}>Fans see "Tickets not open yet" until the opening time. Leave it blank to keep sales closed and open them later by editing the match.</p>
         <div className="formgrid">
-          <label className="field"><span>Sales open</span><input className="input" type="datetime-local" value={opens} onChange={(e) => setOpens(e.target.value)} /><button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 6 }} onClick={() => setOpens(local(new Date().toISOString()))}>Open sales now</button></label>
-          <label className="field"><span>Sales close (optional)</span><input className="input" type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} /></label>
+          <label className="field"><span>Sales open (Pakistan time)</span><input className="input" type="datetime-local" value={opens} onChange={(e) => setOpens(e.target.value)} /><button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 6 }} onClick={() => setOpens(local(new Date().toISOString()))}>Open sales now</button></label>
+          <label className="field"><span>Sales close (optional, Pakistan time)</span><input className="input" type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} /></label>
         </div>
         <div style={{ display: "grid", gap: 6 }}>
           <label><input type="checkbox" checked={cnic} onChange={(e) => setCnic(e.target.checked)} /> Require CNIC verification (one ticket per CNIC)</label>

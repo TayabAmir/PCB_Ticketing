@@ -2,6 +2,8 @@ import os
 import tempfile
 
 _f = os.path.join(tempfile.mkdtemp(), "test.db")
+os.environ["ENV"] = "dev"
+os.environ["OFFLINE_MANIFEST_ENABLED"] = "true"
 os.environ["EMAIL_BACKEND"] = "memory"
 os.environ["RATE_LIMIT_BACKEND"] = "memory"
 for _k in ("RATE_AUTH_PER_MIN", "RATE_LOGIN_PER_EMAIL", "RATE_BOOKING_PER_MIN", "RATE_SCAN_PER_MIN",

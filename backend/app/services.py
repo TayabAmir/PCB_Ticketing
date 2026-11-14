@@ -36,13 +36,18 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
 
     # Identity-verified matches: buyer's own CNIC + name required, exactly one ticket.
     events = {}
+    cur = datetime.now(timezone.utc)
     for inv_id, _ in lines:
         inv0 = db.get(TicketCategory, inv_id)
         if not inv0:
             raise HTTPException(404, "Unknown ticket category")
-        ev0 = db.get(Event, db.get(EventDay, inv0.event_day_id).event_id)
+        day0 = db.get(EventDay, inv0.event_day_id)
+        ev0 = db.get(Event, day0.event_id)
+        if not ev0.published:
+            raise HTTPException(409, "Sales are not open for this match")
+        if cur > _aware(day0.starts_at) + timedelta(days=1):
+            raise HTTPException(409, "This match day has already taken place")
         events[ev0.id] = ev0
-    cur = datetime.now(timezone.utc)
     for ev0 in events.values():
         opens, closes = _aware(ev0.sale_opens_at), _aware(ev0.sale_closes_at)
         if not opens or cur < opens:
@@ -73,12 +78,6 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
             inv = db.get(TicketCategory, inv_id)
             if not inv:
                 raise HTTPException(404, "Unknown ticket category")
-            event = db.get(Event, db.get(EventDay, inv.event_day_id).event_id)
-            t = now()
-            if (not event.published
-                    or (event.sale_opens_at and t < event.sale_opens_at)
-                    or (event.sale_closes_at and t > event.sale_closes_at)):
-                raise HTTPException(409, "Sales are not open for this match")
             # Single atomic statement: only succeeds if capacity remains.
             res = db.execute(
                 update(TicketCategory)
@@ -97,7 +96,14 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
         db.commit()
     except IntegrityError:
         db.rollback()  # also undoes the inventory hold
-        raise HTTPException(409, "A ticket for this match is already booked with this CNIC")
+        if idempotency_key:  # a concurrent request with the same key won the race: return its booking
+            existing = db.scalar(select(Booking).where(
+                Booking.user_id == user_id, Booking.idempotency_key == idempotency_key))
+            if existing:
+                return existing
+        if cnic_digits:
+            raise HTTPException(409, "A ticket for this match is already booked with this CNIC")
+        raise HTTPException(409, "Could not complete the booking, please try again")
     except Exception:
         db.rollback()
         raise

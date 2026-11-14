@@ -12,7 +12,8 @@ class Settings(BaseSettings):
     payment_provider: str = "mock"  # mock | safepay
     webhook_secret: str = "dev-webhook-secret-dev-webhook-secret"
     public_base_url: str = "http://localhost:3000"  # where the mock checkout page lives (web app)
-    env: str = "dev"  # dev | production
+    env: str = "production"  # production | dev. Defaults to production so default secrets are refused unless ENV=dev is set explicitly
+    offline_manifest_enabled: bool = False  # lets gate devices download all valid QR tokens; enable only for offline-capable gates
     cors_origins: str = ""  # comma-separated; empty = none
     trust_proxy: bool = False  # honour X-Forwarded-For (only behind a trusted reverse proxy)
     rate_limit_backend: str = "redis"  # redis | memory

@@ -45,6 +45,17 @@ def reconcile(db: Session = Depends(get_db), a: User = Depends(admin)):
     return service.reconcile(db)
 
 
+@router.post("/admin/payments/{payment_id}/refund")
+def refund_unfulfilled(payment_id: str, db: Session = Depends(get_db), a: User = Depends(admin)):
+    tx = db.get(PaymentTransaction, payment_id)
+    if not tx:
+        raise HTTPException(404, "Payment not found")
+    service.refund_unfulfilled(db, tx)
+    services.audit(db, a.id, "payment.refund_unfulfilled", payment_id)
+    db.commit()
+    return {"status": "refunded"}
+
+
 @router.post("/bookings/{booking_id}/refund-request")
 def refund_request(booking_id: str, reason: str = "", db: Session = Depends(get_db),
                    u: User = Depends(current_user)):

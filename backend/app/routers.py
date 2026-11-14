@@ -209,6 +209,8 @@ def update_event(event_id: str, b: EventPatch, db: Session = Depends(get_db), a:
             raise HTTPException(422, "A match needs at least one day")
         existing = {d.id: d for d in ev.days}
         keep = {d.id for d in b.days if d.id}
+        if not keep:
+            raise HTTPException(422, "Keep at least one existing match day, then add new ones")
         if keep - existing.keys():
             raise HTTPException(404, "Unknown match day")
         for d in list(ev.days):
@@ -360,6 +362,10 @@ def list_events(db: Session = Depends(get_db)):
 
 @router.get("/event-days/{day_id}/availability", dependencies=[by_ip("public", "rate_public_per_min")])
 def availability(day_id: str, db: Session = Depends(get_db)):
+    day = db.get(EventDay, day_id)
+    ev = db.get(Event, day.event_id) if day else None
+    if not ev or not ev.published:
+        raise HTTPException(404, "Match not found")
     rows = db.scalars(select(TicketCategory).where(TicketCategory.event_day_id == day_id)).all()
     encs = {e.id: e for e in db.scalars(select(Enclosure).where(Enclosure.id.in_([r.enclosure_id for r in rows])))}
     return [{"inventory_id": r.id, "enclosure_id": r.enclosure_id, "category": r.category_name,

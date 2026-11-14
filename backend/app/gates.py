@@ -220,7 +220,11 @@ def history(limit: int = 50, db: Session = Depends(get_db), u: User = Depends(op
 @router.get("/gate/manifest")
 def manifest(db: Session = Depends(get_db), u: User = Depends(operator)):
     """Valid, unredeemed ticket tokens for this gate's match day, for offline checking on the device."""
+    if not settings.offline_manifest_enabled:
+        raise HTTPException(404, "Offline scanning is not enabled")
     a = _assignment(db, u)
+    services.audit(db, u.id, "gate.manifest_download", a.event_day_id)
+    db.commit()
     ids = db.scalars(select(Ticket.id).where(Ticket.event_day_id == a.event_day_id,
                                              Ticket.status == TicketStatus.issued)).all()
     return {"event_day_id": a.event_day_id, "generated_at": now(),
