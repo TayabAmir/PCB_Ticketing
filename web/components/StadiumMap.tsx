@@ -37,6 +37,10 @@ function arc(a0: number, a1: number, ra: number, rb: number) {
   const large = a1 - a0 > 180 ? 1 : 0;
   return `M${p0}A${rb},${rb} 0 ${large} 1 ${p1}L${p2}A${ra},${ra} 0 ${large} 0 ${p3}Z`;
 }
+// Largest font size (up to max) at which the widest line still fits in `avail` px.
+const fitFs = (lines: string[], avail: number, max: number, min = 4) => Math.max(min, Math.min(max, avail / (Math.max(...lines.map((l) => l.length)) * 0.68)));
+const arcAvail = (ra: number, rb: number, a0: number, a1: number) => ((ra + rb) / 2) * ((a1 - a0) * Math.PI / 180) - 4;
+
 function Label({ a0, a1, ra, rb, lines, fill, fs, radial = false }: { a0: number; a1: number; ra: number; rb: number; lines: string[]; fill: string; fs: number; radial?: boolean }) {
   const m = (a0 + a1) / 2; const [x, y] = pt((ra + rb) / 2, m);
   // Tangent text for stands; radial text (running across the strip) for narrow entrance strips.
@@ -57,6 +61,27 @@ export default function StadiumMap({ venue, stands, selected, onSelect }: { venu
   }), [strips]);
   const THIN = R0 + 26;
 
+  const renderSeg = (s: Stand | Strip, i: number) => {
+        if (s.kind === "strip") return (
+          <g key={i}><path d={arc(s.a0, s.a1, R0, R1)} fill="#f4f4f2" stroke="#9aa39d" strokeWidth={0.8} />
+            <Label a0={s.a0} a1={s.a1} ra={R0} rb={R1} lines={[s.name]} fill="#333" fs={fitFs([s.name], R1 - R0 - 8, 6.3)} radial /></g>);
+        const row = byCode[s.code];
+        const out = !row || row.available <= 0;
+        const top = s.cat === "vvip" && (s.code === "waqar-younis" || s.code === "wasim-akram");
+        const rb = top ? THIN : R1;
+        const dark = s.cat === "vvip" || s.cat === "pavilion";
+        const lines = s.cat === "pavilion" ? ["Main", "Pavilion"] : top ? s.name.split(" ") : out && row ? ["Sold out", s.name] : [s.name];
+        const fs = fitFs(lines, arcAvail(R0, rb, s.a0, s.a1) - 8, s.cat === "general" ? 7.5 : 8.5);
+        return (
+          <g key={i} className={`seg${out ? " out" : ""}${selected === s.code ? " sel" : ""}`}
+             role="button" aria-label={`${s.name}${out ? ", unavailable" : ""}`} tabIndex={out ? -1 : 0}
+             onClick={() => !out && onSelect(s.code)} onKeyDown={(e) => { if (!out && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(s.code); } }}>
+            <title>{s.name}</title>
+            <path d={arc(s.a0, s.a1, R0, rb)} fill={CAT_COLOR[s.cat]} />
+            <Label a0={s.a0} a1={s.a1} ra={R0} rb={rb} lines={lines} fill={dark ? "#3a2f00" : "#fff"} fs={fs} />
+          </g>);
+  };
+
   return (
     <svg viewBox="0 0 600 600" role="img" aria-label={`${venue} stand map`} style={{ width: "100%", maxWidth: 640, height: "auto", display: "block", margin: "0 auto" }}>
       <defs><clipPath id="pitch"><circle cx={CX} cy={CY} r={172} /></clipPath></defs>
@@ -69,37 +94,18 @@ export default function StadiumMap({ venue, stands, selected, onSelect }: { venu
       <text x={300} y={196} textAnchor="middle" fontSize={26} fontWeight={600} fill="#fff">STADIUM</text>
       <text x={300} y={450} textAnchor="middle" fontSize={24} fontWeight={600} fill="#fff">LAHORE</text>
 
-      {SEGMENTS.map((s, i) => {
-        if (s.kind === "strip") return (
-          <g key={i}><path d={arc(s.a0, s.a1, R0, R1)} fill="#f4f4f2" stroke="#9aa39d" strokeWidth={0.8} />
-            <Label a0={s.a0} a1={s.a1} ra={R0} rb={R1} lines={[s.name]} fill="#333" fs={6.3} radial /></g>);
-        const row = byCode[s.code];
-        const out = !row || row.available <= 0;
-        const top = s.cat === "vvip" && (s.code === "waqar-younis" || s.code === "wasim-akram");
-        const rb = top ? THIN : R1;
-        const dark = s.cat === "vvip" || s.cat === "pavilion";
-        const lines = s.cat === "pavilion" ? ["Main", "Pavilion"] : top ? s.name.split(" ") : out && row ? ["Sold out", s.name] : [s.name];
-        const widest = Math.max(...lines.map((l) => l.length));
-        const arcLen = ((R0 + rb) / 2) * ((s.a1 - s.a0) * Math.PI / 180) - 4; // px available along the stand
-        const fs = Math.max(5.2, Math.min(s.cat === "general" ? 7.5 : 8.5, arcLen / (widest * 0.62)));
-        return (
-          <g key={i} className={`seg${out ? " out" : ""}${selected === s.code ? " sel" : ""}`}
-             role="button" aria-label={`${s.name}${out ? ", unavailable" : ""}`} tabIndex={out ? -1 : 0}
-             onClick={() => !out && onSelect(s.code)} onKeyDown={(e) => { if (!out && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(s.code); } }}>
-            <title>{s.name}</title>
-            <path d={arc(s.a0, s.a1, R0, rb)} fill={CAT_COLOR[s.cat]} />
-            <Label a0={s.a0} a1={s.a1} ra={R0} rb={rb} lines={lines} fill={dark ? "#3a2f00" : "#fff"} fs={fs} />
-          </g>);
-      })}
+      {SEGMENTS.map((s, i) => (s.kind === "stand" && s.code === selected ? null : renderSeg(s, i)))}
 
       <g>
         {[[343, 355], [5, 17], [355, 365]].map(([a, b], i) => <path key={i} d={arc(a, b, R0 + 26, R0 + 40)} fill="#bdbdbd" stroke="#fff" />)}
-        <Label a0={343} a1={355} ra={R0 + 26} rb={R0 + 40} lines={["Gallery 2"]} fill="#333" fs={6.2} />
-        <Label a0={5} a1={17} ra={R0 + 26} rb={R0 + 40} lines={["Gallery 1"]} fill="#333" fs={6.2} />
+        <Label a0={343} a1={355} ra={R0 + 26} rb={R0 + 40} lines={["Gallery 2"]} fill="#333" fs={fitFs(["Gallery 2"], arcAvail(R0 + 26, R0 + 40, 343, 355), 6.2)} />
+        <Label a0={5} a1={17} ra={R0 + 26} rb={R0 + 40} lines={["Gallery 1"]} fill="#333" fs={fitFs(["Gallery 1"], arcAvail(R0 + 26, R0 + 40, 5, 17), 6.2)} />
         <Label a0={355} a1={365} ra={R0 + 26} rb={R0 + 40} lines={["VVIP"]} fill="#222" fs={7.5} />
         {([[343, 354, "Entrance A"], [354, 366, "Far End Pavilion"], [6, 17, "Entrance B"]] as [number, number, string][]).map(([a, b, t]) => (
-          <g key={t}><path d={arc(a, b, R0 + 40, R1)} fill="#f4f4f2" stroke="#9aa39d" strokeWidth={0.8} /><Label a0={a} a1={b} ra={R0 + 40} rb={R1} lines={[t]} fill="#333" fs={5.6} /></g>))}
+          <g key={t}><path d={arc(a, b, R0 + 40, R1)} fill="#f4f4f2" stroke="#9aa39d" strokeWidth={0.8} /><Label a0={a} a1={b} ra={R0 + 40} rb={R1} lines={[t]} fill="#333" fs={fitFs([t], arcAvail(R0 + 40, R1, a, b), 5.6)} /></g>))}
       </g>
+
+      {SEGMENTS.map((s, i) => (s.kind === "stand" && s.code === selected ? renderSeg(s, i) : null))}
 
       {gates.map(({ n, p }) => (
         <g key={n} className={`gate${selGate === n ? " on" : ""}`} aria-hidden="true">
