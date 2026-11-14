@@ -1,4 +1,4 @@
-from datetime import datetime
+from datetime import datetime, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -342,7 +342,7 @@ def patch_inventory(inventory_id: str, b: InventoryPatch, db: Session = Depends(
 def site_info(db: Session = Depends(get_db)):
     """Public site configuration, so the web app shows live values instead of hardcoded ones."""
     v = db.scalar(select(Venue).order_by(Venue.name))
-    return {"org_name": settings.org_name, "site_name": settings.site_name,
+    return {"server_time": datetime.now(timezone.utc), "org_name": settings.org_name, "site_name": settings.site_name,
             "venue": v.name if v else None, "city": v.city if v else None,
             "reservation_minutes": settings.reservation_ttl_minutes,
             "max_tickets_per_booking": settings.max_tickets_per_booking}

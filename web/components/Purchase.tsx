@@ -5,6 +5,7 @@ import { api } from "@/lib/api";
 import { fmtDate, saleState } from "@/lib/format";
 import { pkr } from "@/lib/format";
 import type { Availability, Booking, EventDetail, SiteInfo } from "@/lib/types";
+import { useNow } from "@/lib/useNow";
 import { useAuth } from "./AuthProvider";
 import StadiumMap, { CAT_COLOR, CAT_LABEL } from "./StadiumMap";
 
@@ -61,7 +62,8 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
   }
 
   const day = event.days.find((d) => d.id === dayId);
-  const sale = saleState(event.sale_opens_at, event.sale_closes_at);
+  const now = useNow([event.sale_opens_at, event.sale_closes_at]);
+  const sale = saleState(event.sale_opens_at, event.sale_closes_at, now);
   const notOpen = sale.state !== "open";
   return (
     <>

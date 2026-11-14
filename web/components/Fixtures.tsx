@@ -4,6 +4,7 @@ import Link from "next/link";
 import type { EventSummary } from "@/lib/types";
 import { fmtDate, fmtTime, matchStatus, saleState, type MatchStatus } from "@/lib/format";
 import { Flag } from "./Flag";
+import { useNow } from "@/lib/useNow";
 import { formatLabel, ordinal, teamName } from "@/lib/teams";
 
 function span(e: EventSummary) {
@@ -21,10 +22,12 @@ const ORDER: Record<MatchStatus, number> = { ongoing: 0, upcoming: 1, completed:
 export default function Fixtures({ events }: { events: EventSummary[] }) {
   const [cat, setCat] = useState<"men" | "women">("men");
   const [status, setStatus] = useState<MatchStatus | "all">("all");
+  const moments = useMemo(() => events.flatMap((e) => [e.sale_opens_at, e.sale_closes_at]), [events]);
+  const now = useNow(moments);
   const rows = useMemo(() => events
-    .map((e) => ({ e, st: matchStatus(e.days) }))
+    .map((e) => ({ e, st: matchStatus(e.days, new Date(now)) }))
     .filter((r) => (r.e.category ?? "men") === cat && (status === "all" || r.st === status))
-    .sort((a, b) => ORDER[a.st] - ORDER[b.st] || (a.e.days[0]?.starts_at ?? "").localeCompare(b.e.days[0]?.starts_at ?? "")), [events, cat, status]);
+    .sort((a, b) => ORDER[a.st] - ORDER[b.st] || (a.e.days[0]?.starts_at ?? "").localeCompare(b.e.days[0]?.starts_at ?? "")), [events, cat, status, now]);
   const count = (c: string) => events.filter((e) => (e.category ?? "men") === c).length;
 
   return (
@@ -42,7 +45,7 @@ export default function Fixtures({ events }: { events: EventSummary[] }) {
         {rows.length === 0 ? <p className="muted">No {status === "all" ? "" : status + " "}{cat === "men" ? "men's" : "women's"} matches to show.</p> : (
           <div className="fx-list">
             {rows.map(({ e, st }) => {
-              const sale = saleState(e.sale_opens_at, e.sale_closes_at);
+              const sale = saleState(e.sale_opens_at, e.sale_closes_at, now);
               const women = e.category === "women";
               const sfx = women ? " Women" : " Men";
               const first = e.days[0]?.starts_at;
