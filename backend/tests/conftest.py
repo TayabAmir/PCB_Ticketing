@@ -56,7 +56,7 @@ def match(client, admin_headers):
     v = client.post("/api/admin/venues", json={"name": "Gaddafi Stadium", "city": "Lahore"}, headers=admin_headers).json()["id"]
     enc = client.post(f"/api/admin/venues/{v}/enclosures", json={"name": "Premium", "capacity": 5}, headers=admin_headers).json()["id"]
     ev = client.post("/api/admin/events", json={"venue_id": v, "name": "PAK v IND",
-                     "day_starts_at": ["2027-03-01T10:00:00Z"]}, headers=admin_headers).json()
+                     "day_starts_at": ["2027-03-01T10:00:00Z"], "sale_opens_at": "2020-01-01T00:00:00Z"}, headers=admin_headers).json()
     inv = client.post("/api/admin/inventory", json={"event_day_id": ev["day_ids"][0], "enclosure_id": enc,
                       "price_pkr": 5000, "capacity": 5}, headers=admin_headers).json()["id"]
     client.post(f"/api/admin/events/{ev['id']}/publish", headers=admin_headers)

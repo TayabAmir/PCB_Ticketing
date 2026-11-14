@@ -24,7 +24,7 @@ def _details(db: Session, t: Ticket) -> dict:
     b = db.get(Booking, t.booking_id)
     return {"holder_name": b.buyer_name, "cnic": pii.decrypt_formatted(b.cnic_encrypted) if ev.requires_cnic else None,
             "requires_cnic": ev.requires_cnic, "gate_number": enc.gate_number, "id": t.id, "status": t.status.value, "booking_id": t.booking_id,
-            "event": ev.name, "home_team": ev.home_team, "away_team": ev.away_team, "venue": db.get(Venue, ev.venue_id).name,
+            "event": ev.name, "match_category": ev.category, "home_team": ev.home_team, "away_team": ev.away_team, "venue": db.get(Venue, ev.venue_id).name,
             "starts_at": day.starts_at, "enclosure": enc.name,
             "category": inv.category_name, "qr_token": qr.make_token(t.id)}
 

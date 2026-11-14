@@ -20,7 +20,7 @@ export default function TicketStub({ t, index, total }: { t: Ticket; index: numb
   const void_ = t.status === "void";
   return (
     <div className={`stub${void_ ? " void" : ""}`}>
-      <div className="hdr"><div className="e">{t.venue.toUpperCase()}</div><div className="n"><Matchup home={t.home_team} away={t.away_team} title={t.event} size={20} /></div>{t.home_team && t.event.includes(" · ") && <div className="small" style={{ opacity: 0.9 }}>{t.event.split(" · ").slice(1).join(" · ")}</div>}<div className="small" style={{ opacity: 0.9 }}>{fmtDate(t.starts_at)} · {fmtTime(t.starts_at)}</div></div>
+      <div className="hdr"><div className="e">{t.venue.toUpperCase()}</div><div className="n"><Matchup category={t.match_category} home={t.home_team} away={t.away_team} title={t.event} size={20} /></div>{t.home_team && t.event.includes(" · ") && <div className="small" style={{ opacity: 0.9 }}>{t.event.split(" · ").slice(1).join(" · ")}</div>}<div className="small" style={{ opacity: 0.9 }}>{fmtDate(t.starts_at)} · {fmtTime(t.starts_at)}</div></div>
       <div className="g2">
         <div><small>STAND</small><b>{t.enclosure}</b></div><div><small>ENCLOSURE</small><b>{t.category}</b></div>
         <div><small>GATE</small><b>{t.gate_number ? `Gate ${t.gate_number}` : "Main Pavilion"}</b></div><div><small>TICKET</small><b>{index} of {total}</b></div>

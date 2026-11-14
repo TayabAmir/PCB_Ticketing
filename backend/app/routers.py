@@ -88,6 +88,7 @@ class EventIn(BaseModel):
     match_format: Optional[str] = None
     match_number: Optional[int] = None
     series: Optional[str] = None
+    category: Optional[str] = None
 
 
 class InventoryIn(BaseModel):
@@ -122,9 +123,10 @@ def create_enclosure(venue_id: str, b: EnclosureIn, db: Session = Depends(get_db
 
 @router.post("/admin/events")
 def create_event(b: EventIn, db: Session = Depends(get_db), a: User = Depends(admin)):
+    _check_category(b.category)
     ev = Event(venue_id=b.venue_id, name=b.name, sale_opens_at=b.sale_opens_at,
                sale_closes_at=b.sale_closes_at, requires_cnic=b.requires_cnic,
-               home_team=b.home_team, away_team=b.away_team, match_format=b.match_format,
+               category=b.category or "men", home_team=b.home_team, away_team=b.away_team, match_format=b.match_format,
                match_number=b.match_number, series=b.series)
     ev.days = [EventDay(starts_at=d) for d in b.day_starts_at]
     db.add(ev)
@@ -138,6 +140,11 @@ class DayIn(BaseModel):
     starts_at: datetime
 
 
+def _check_category(c):
+    if c is not None and c not in ("men", "women"):
+        raise HTTPException(422, "Category must be men or women")
+
+
 class EventPatch(BaseModel):
     name: Optional[str] = None
     sale_opens_at: Optional[datetime] = None
@@ -148,6 +155,7 @@ class EventPatch(BaseModel):
     match_format: Optional[str] = None
     match_number: Optional[int] = None
     series: Optional[str] = None
+    category: Optional[str] = None
     days: Optional[list[DayIn]] = None
 
 
@@ -164,7 +172,7 @@ def admin_event_detail(event_id: str, db: Session = Depends(get_db), a: User = D
     days = sorted(ev.days, key=lambda d: d.starts_at)
     rows = db.scalars(select(TicketCategory).where(TicketCategory.event_day_id.in_([d.id for d in days]))).all()
     return {"id": ev.id, "name": ev.name, "venue_id": ev.venue_id, "published": ev.published,
-            "requires_cnic": ev.requires_cnic, "home_team": ev.home_team,
+            "requires_cnic": ev.requires_cnic, "category": ev.category, "home_team": ev.home_team,
             "away_team": ev.away_team, "match_format": ev.match_format, "match_number": ev.match_number,
             "series": ev.series, "sale_opens_at": ev.sale_opens_at,
             "sale_closes_at": ev.sale_closes_at,
@@ -180,6 +188,7 @@ def update_event(event_id: str, b: EventPatch, db: Session = Depends(get_db), a:
     if not ev:
         raise HTTPException(404, "Event not found")
     sent = b.model_fields_set
+    _check_category(b.category)
     if "name" in sent and b.name is not None:
         if not b.name.strip():
             raise HTTPException(422, "Match name is required")
@@ -192,7 +201,7 @@ def update_event(event_id: str, b: EventPatch, db: Session = Depends(get_db), a:
         raise HTTPException(422, "Sales must close after they open")
     if b.requires_cnic is not None:
         ev.requires_cnic = b.requires_cnic
-    for f in ("home_team", "away_team", "match_format", "match_number", "series"):
+    for f in ("category", "home_team", "away_team", "match_format", "match_number", "series"):
         if f in sent:
             setattr(ev, f, getattr(b, f))
     if b.days is not None:
@@ -331,7 +340,7 @@ def patch_inventory(inventory_id: str, b: InventoryPatch, db: Session = Depends(
 def list_events(db: Session = Depends(get_db)):
     evs = db.scalars(select(Event).where(Event.published.is_(True))).all()
     return [{"id": e.id, "name": e.name, "venue_id": e.venue_id, "requires_cnic": e.requires_cnic,
-             "home_team": e.home_team, "away_team": e.away_team, "match_format": e.match_format,
+             "category": e.category, "home_team": e.home_team, "away_team": e.away_team, "match_format": e.match_format,
              "match_number": e.match_number, "series": e.series,
              "sale_opens_at": e.sale_opens_at, "sale_closes_at": e.sale_closes_at,
              "days": [{"id": d.id, "starts_at": d.starts_at} for d in sorted(e.days, key=lambda d: d.starts_at)]}
@@ -356,7 +365,7 @@ def event_detail(event_id: str, db: Session = Depends(get_db)):
         raise HTTPException(404, "Match not found")
     v = db.get(Venue, e.venue_id)
     return {"id": e.id, "name": e.name, "venue": v.name, "city": v.city, "requires_cnic": e.requires_cnic,
-            "home_team": e.home_team, "away_team": e.away_team, "match_format": e.match_format,
+            "category": e.category, "home_team": e.home_team, "away_team": e.away_team, "match_format": e.match_format,
             "match_number": e.match_number, "series": e.series,
             "sale_opens_at": e.sale_opens_at, "sale_closes_at": e.sale_closes_at,
             "days": [{"id": d.id, "starts_at": d.starts_at} for d in sorted(e.days, key=lambda d: d.starts_at)]}
@@ -365,6 +374,7 @@ def event_detail(event_id: str, db: Session = Depends(get_db)):
 @router.get("/admin/events")
 def admin_events(db: Session = Depends(get_db), a: User = Depends(admin)):
     return [{"id": e.id, "name": e.name, "published": e.published, "requires_cnic": e.requires_cnic,
+             "category": e.category, "sale_opens_at": e.sale_opens_at, "sale_closes_at": e.sale_closes_at,
              "venue_id": e.venue_id, "days": [{"id": d.id, "starts_at": d.starts_at} for d in sorted(e.days, key=lambda d: d.starts_at)]}
             for e in db.scalars(select(Event).order_by(Event.name))]
 

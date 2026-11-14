@@ -90,6 +90,10 @@ def test_sale_window_enforced(client, customer_headers, match):
         db.commit()
     r = book(client, customer_headers, match["inv"], 1)
     assert r.status_code == 409 and "not opened" in r.json()["detail"]
+    with SessionLocal() as db:  # no opening date set = not open yet
+        db.query(Event).first().sale_opens_at = None
+        db.commit()
+    assert "not opened" in book(client, customer_headers, match["inv"], 1).json()["detail"]
     with SessionLocal() as db:
         ev = db.query(Event).first()
         ev.sale_opens_at = now() - timedelta(days=2)
@@ -108,15 +112,18 @@ def test_admin_edit_and_delete_event(client, admin_headers, customer_headers, ma
     d = client.get(f"/api/admin/events/{ev}", headers=admin_headers).json()
     day = d["days"][0]
     r = client.patch(f"/api/admin/events/{ev}", headers=admin_headers, json={
-        "name": "Renamed", "home_team": "pk", "away_team": "au", "match_format": "t20i", "match_number": 2, "sale_opens_at": "2030-01-01T00:00:00Z",
+        "name": "Renamed", "category": "women", "home_team": "pk", "away_team": "au", "match_format": "t20i", "match_number": 2, "sale_opens_at": "2030-01-01T00:00:00Z",
         "days": [{"id": day["id"], "starts_at": "2030-02-01T10:00:00Z"}, {"starts_at": "2030-02-02T10:00:00Z"}]})
     assert r.status_code == 200
     d = client.get(f"/api/admin/events/{ev}", headers=admin_headers).json()
+    assert d["category"] == "women"
+    assert client.patch(f"/api/admin/events/{ev}", headers=admin_headers, json={"category": "kids"}).status_code == 422
     assert (d["home_team"], d["away_team"], d["match_format"], d["match_number"]) == ("pk", "au", "t20i", 2)
     assert d["name"] == "Renamed" and len(d["days"]) == 2 and len(d["inventory"]) == 2  # new day cloned stands
     # clear sale opening via explicit null
     client.patch(f"/api/admin/events/{ev}", headers=admin_headers, json={"sale_opens_at": None})
     assert client.get(f"/api/admin/events/{ev}", headers=admin_headers).json()["sale_opens_at"] is None
+    client.patch(f"/api/admin/events/{ev}", headers=admin_headers, json={"sale_opens_at": "2020-01-01T00:00:00Z"})
     # bookings block delete and day removal
     assert book(client, customer_headers, match["inv"], 1).status_code == 200
     assert client.delete(f"/api/admin/events/{ev}", headers=admin_headers).status_code == 409

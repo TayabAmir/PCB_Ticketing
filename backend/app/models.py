@@ -80,6 +80,7 @@ class Event(Base):
     name: Mapped[str] = mapped_column(String)
     published: Mapped[bool] = mapped_column(default=False)
     requires_cnic: Mapped[bool] = mapped_column(default=False, server_default=false())
+    category: Mapped[str] = mapped_column(String, default="men", server_default="men")  # men|women
     home_team: Mapped[Optional[str]] = mapped_column(String)   # flag code, e.g. "pk", "gb-eng"
     away_team: Mapped[Optional[str]] = mapped_column(String)
     match_format: Mapped[Optional[str]] = mapped_column(String)  # test|odi|t20i|t10|domestic

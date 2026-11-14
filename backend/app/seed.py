@@ -53,6 +53,7 @@ def main():
         now = datetime.now(timezone.utc).replace(hour=10, minute=0, second=0, microsecond=0)
         def match(name, start_days, n_days, id_match, away, fmt, number=None):
             ev = Event(venue_id=v.id, name=name, published=True, requires_cnic=id_match,
+                       sale_opens_at=now - timedelta(days=1),
                        home_team="pk", away_team=away, match_format=fmt, match_number=number)
             ev.days = [EventDay(starts_at=now + timedelta(days=start_days + i)) for i in range(n_days)]
             db.add(ev)

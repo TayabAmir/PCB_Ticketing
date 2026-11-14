@@ -12,13 +12,14 @@ export function Flag({ code, size = 22 }: { code?: string | null; size?: number 
 }
 
 /** Pakistan [flag] v [flag] England; falls back to the plain title for matches without teams. */
-export function Matchup({ home, away, title, size = 22 }: { home?: string | null; away?: string | null; title: string; size?: number }) {
+export function Matchup({ home, away, title, size = 22, category }: { home?: string | null; away?: string | null; title: string; size?: number; category?: string | null }) {
+  const sfx = category === "women" ? " Women" : "";
   if (!home || !away) return <>{title}</>;
   return (
     <span className="matchup">
-      <span className="side"><Flag code={home} size={size} />{teamName(home)}</span>
+      <span className="side"><Flag code={home} size={size} />{teamName(home)}{sfx}</span>
       <span className="vs">v</span>
-      <span className="side"><Flag code={away} size={size} />{teamName(away)}</span>
+      <span className="side"><Flag code={away} size={size} />{teamName(away)}{sfx}</span>
     </span>
   );
 }

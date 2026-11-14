@@ -20,8 +20,9 @@ const ORD = ["", "1st", "2nd", "3rd", "4th", "5th", "6th", "7th"];
 export const ordinal = (n: number) => ORD[n] ?? `${n}th`;
 
 /** "Pakistan v England · 1st Test" */
-export function matchTitle(home: string, away: string, format: string, number: number | null): string {
-  const teams = [teamName(home), teamName(away)].filter(Boolean).join(" v ");
+export function matchTitle(home: string, away: string, format: string, number: number | null, category = "men"): string {
+  const sfx = category === "women" ? " Women" : "";
+  const teams = [teamName(home), teamName(away)].filter(Boolean).map((n) => n + sfx).join(" v ");
   const fmt = [number ? ordinal(number) : "", formatLabel(format)].filter(Boolean).join(" ");
   return [teams, fmt].filter(Boolean).join(" · ");
 }

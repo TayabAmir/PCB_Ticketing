@@ -45,7 +45,7 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
     cur = datetime.now(timezone.utc)
     for ev0 in events.values():
         opens, closes = _aware(ev0.sale_opens_at), _aware(ev0.sale_closes_at)
-        if opens and cur < opens:
+        if not opens or cur < opens:
             raise HTTPException(409, "Ticket sales for this match have not opened yet")
         if closes and cur > closes:
             raise HTTPException(409, "Ticket sales for this match have closed")
