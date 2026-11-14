@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useState } from "react";
 import Link from "next/link";
 import { useRouter } from "next/navigation";
-import { api, apiBlob } from "@/lib/api";
+import { api, apiDownload } from "@/lib/api";
 import { pkr } from "@/lib/format";
 import type { Booking, Ticket } from "@/lib/types";
 import { useAuth } from "@/components/AuthProvider";
@@ -22,7 +22,7 @@ export default function MyTickets() {
   useEffect(() => { if (ready && !me) router.push("/login?next=/account/tickets"); else if (me) void load(); }, [ready, me, router, load]);
 
   async function pdf(id: string) {
-    try { const blob = await apiBlob(`/bookings/${id}/tickets.pdf`); const a = document.createElement("a"); a.href = URL.createObjectURL(blob); a.download = "pcb-tickets.pdf"; a.click(); URL.revokeObjectURL(a.href); }
+    try { await apiDownload(`/bookings/${id}/tickets.pdf`, "pcb-tickets.pdf"); }
     catch (e) { setErr((e as Error).message); }
   }
   async function refund(id: string) {

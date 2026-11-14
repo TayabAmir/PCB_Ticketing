@@ -78,7 +78,7 @@ def test_refund_blocked_when_ticket_redeemed(client, customer_headers, admin_hea
 def test_emails_sent(client, customer_headers, match):
     paid(client, customer_headers, match, 1)
     assert [m["subject"] for m in notifications.outbox] == ["Your PCB tickets are confirmed"]
-    assert notifications.outbox[0]["attachments"] == ["tickets.pdf"]
+    assert notifications.outbox[0]["attachments"] == ["Tickets - PAK v IND.pdf"]
     bid, pay = start(client, customer_headers, match, 1)
     post_event(client, event_id="f1", provider_ref=pay["provider_ref"], status="failed")
     assert notifications.outbox[-1]["subject"] == "Payment failed"
@@ -86,3 +86,12 @@ def test_emails_sent(client, customer_headers, match):
         b = db.get(Booking, bid); b.expires_at = now() - timedelta(minutes=1); db.commit()
         services.expire_stale(db)
     assert notifications.outbox[-1]["subject"] == "Booking expired"
+
+
+def test_pdf_named_after_buyer_and_has_one_page_per_ticket(client, customer_headers, match):
+    bid = paid(client, customer_headers, match, 2)
+    r = client.get(f"/api/bookings/{bid}/tickets.pdf", headers=customer_headers)
+    assert r.status_code == 200 and r.content.startswith(b"%PDF")
+    assert r.content.count(b"/Type /Page\n") + r.content.count(b"/Type /Page ") >= 2
+    cd = r.headers["content-disposition"]
+    assert "attachment" in cd and "PAK v IND" in cd and ".pdf" in cd

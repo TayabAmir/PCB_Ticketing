@@ -147,10 +147,10 @@ def refund_unfulfilled(db: Session, tx: PaymentTransaction) -> PaymentTransactio
 
 
 def _notify_confirmed(db: Session, booking: Booking):
-    from ..tickets import ticket_pdf
+    from ..tickets import pdf_filename, ticket_pdf
     user = db.get(User, booking.user_id)
     pdf = ticket_pdf(db, booking)
     notifications.safe_send(
         user.email, "Your PCB tickets are confirmed",
         f"Payment received for booking {booking.id}. Your tickets (with QR codes) are attached "
-        f"and available in your account.", [("tickets.pdf", pdf, "pdf")])
+        f"and available in your account.", [(pdf_filename(db, booking), pdf, "pdf")])

@@ -41,6 +41,21 @@ export async function apiBlob(path: string): Promise<Blob> {
   return res.blob();
 }
 
+/** Downloads a file, using the filename the server chose (Content-Disposition). */
+export async function apiDownload(path: string, fallbackName: string): Promise<void> {
+  const t = getToken();
+  const res = await fetch(`/api${path}`, { headers: t ? { Authorization: `Bearer ${t}` } : {} });
+  if (!res.ok) throw new ApiError(res.status, "Download failed");
+  const cd = res.headers.get("Content-Disposition") ?? "";
+  const star = /filename\*=UTF-8''([^;]+)/i.exec(cd);
+  const plain = /filename="([^"]+)"/i.exec(cd);
+  let name = fallbackName;
+  try { name = star ? decodeURIComponent(star[1]) : plain ? plain[1] : fallbackName; } catch { /* keep fallback */ }
+  const url = URL.createObjectURL(await res.blob());
+  const a = document.createElement("a"); a.href = url; a.download = name; a.click();
+  URL.revokeObjectURL(url);
+}
+
 /** Server-component fetch straight to the backend (no browser, no token). */
 export async function serverApi<T>(path: string): Promise<T | null> {
   const base = process.env.API_URL || "http://localhost:8000";
