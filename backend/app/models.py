@@ -80,6 +80,11 @@ class Event(Base):
     name: Mapped[str] = mapped_column(String)
     published: Mapped[bool] = mapped_column(default=False)
     requires_cnic: Mapped[bool] = mapped_column(default=False, server_default=false())
+    home_team: Mapped[Optional[str]] = mapped_column(String)   # flag code, e.g. "pk", "gb-eng"
+    away_team: Mapped[Optional[str]] = mapped_column(String)
+    match_format: Mapped[Optional[str]] = mapped_column(String)  # test|odi|t20i|t10|domestic
+    match_number: Mapped[Optional[int]] = mapped_column(Integer)
+    series: Mapped[Optional[str]] = mapped_column(String)
     sale_opens_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     sale_closes_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
     days: Mapped[list[EventDay]] = relationship(back_populates="event")

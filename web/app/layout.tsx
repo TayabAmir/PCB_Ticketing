@@ -7,6 +7,7 @@ export const metadata: Metadata = {
   title: "Pakistan Cricket Tickets",
   description: "Official digital tickets for matches at Gaddafi Stadium, Lahore.",
   manifest: "/manifest.webmanifest",
+  icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
 };
 export const viewport: Viewport = { themeColor: "#01411C", width: "device-width", initialScale: 1 };
 

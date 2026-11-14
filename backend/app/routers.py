@@ -83,6 +83,11 @@ class EventIn(BaseModel):
     sale_closes_at: Optional[datetime] = None
     day_starts_at: list[datetime]
     requires_cnic: bool = False
+    home_team: Optional[str] = None
+    away_team: Optional[str] = None
+    match_format: Optional[str] = None
+    match_number: Optional[int] = None
+    series: Optional[str] = None
 
 
 class InventoryIn(BaseModel):
@@ -118,7 +123,9 @@ def create_enclosure(venue_id: str, b: EnclosureIn, db: Session = Depends(get_db
 @router.post("/admin/events")
 def create_event(b: EventIn, db: Session = Depends(get_db), a: User = Depends(admin)):
     ev = Event(venue_id=b.venue_id, name=b.name, sale_opens_at=b.sale_opens_at,
-               sale_closes_at=b.sale_closes_at, requires_cnic=b.requires_cnic)
+               sale_closes_at=b.sale_closes_at, requires_cnic=b.requires_cnic,
+               home_team=b.home_team, away_team=b.away_team, match_format=b.match_format,
+               match_number=b.match_number, series=b.series)
     ev.days = [EventDay(starts_at=d) for d in b.day_starts_at]
     db.add(ev)
     services.audit(db, a.id, "event.create", b.name)
@@ -136,6 +143,11 @@ class EventPatch(BaseModel):
     sale_opens_at: Optional[datetime] = None
     sale_closes_at: Optional[datetime] = None
     requires_cnic: Optional[bool] = None
+    home_team: Optional[str] = None
+    away_team: Optional[str] = None
+    match_format: Optional[str] = None
+    match_number: Optional[int] = None
+    series: Optional[str] = None
     days: Optional[list[DayIn]] = None
 
 
@@ -152,7 +164,9 @@ def admin_event_detail(event_id: str, db: Session = Depends(get_db), a: User = D
     days = sorted(ev.days, key=lambda d: d.starts_at)
     rows = db.scalars(select(TicketCategory).where(TicketCategory.event_day_id.in_([d.id for d in days]))).all()
     return {"id": ev.id, "name": ev.name, "venue_id": ev.venue_id, "published": ev.published,
-            "requires_cnic": ev.requires_cnic, "sale_opens_at": ev.sale_opens_at,
+            "requires_cnic": ev.requires_cnic, "home_team": ev.home_team,
+            "away_team": ev.away_team, "match_format": ev.match_format, "match_number": ev.match_number,
+            "series": ev.series, "sale_opens_at": ev.sale_opens_at,
             "sale_closes_at": ev.sale_closes_at,
             "days": [{"id": d.id, "starts_at": d.starts_at, "has_sales": _day_has_sales(db, d.id)} for d in days],
             "inventory": [{"id": r.id, "event_day_id": r.event_day_id, "enclosure_id": r.enclosure_id,
@@ -178,6 +192,9 @@ def update_event(event_id: str, b: EventPatch, db: Session = Depends(get_db), a:
         raise HTTPException(422, "Sales must close after they open")
     if b.requires_cnic is not None:
         ev.requires_cnic = b.requires_cnic
+    for f in ("home_team", "away_team", "match_format", "match_number", "series"):
+        if f in sent:
+            setattr(ev, f, getattr(b, f))
     if b.days is not None:
         if not b.days:
             raise HTTPException(422, "A match needs at least one day")
@@ -314,6 +331,8 @@ def patch_inventory(inventory_id: str, b: InventoryPatch, db: Session = Depends(
 def list_events(db: Session = Depends(get_db)):
     evs = db.scalars(select(Event).where(Event.published.is_(True))).all()
     return [{"id": e.id, "name": e.name, "venue_id": e.venue_id, "requires_cnic": e.requires_cnic,
+             "home_team": e.home_team, "away_team": e.away_team, "match_format": e.match_format,
+             "match_number": e.match_number, "series": e.series,
              "sale_opens_at": e.sale_opens_at, "sale_closes_at": e.sale_closes_at,
              "days": [{"id": d.id, "starts_at": d.starts_at} for d in sorted(e.days, key=lambda d: d.starts_at)]}
             for e in evs]
@@ -337,6 +356,8 @@ def event_detail(event_id: str, db: Session = Depends(get_db)):
         raise HTTPException(404, "Match not found")
     v = db.get(Venue, e.venue_id)
     return {"id": e.id, "name": e.name, "venue": v.name, "city": v.city, "requires_cnic": e.requires_cnic,
+            "home_team": e.home_team, "away_team": e.away_team, "match_format": e.match_format,
+            "match_number": e.match_number, "series": e.series,
             "sale_opens_at": e.sale_opens_at, "sale_closes_at": e.sale_closes_at,
             "days": [{"id": d.id, "starts_at": d.starts_at} for d in sorted(e.days, key=lambda d: d.starts_at)]}
 

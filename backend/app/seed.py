@@ -51,8 +51,9 @@ def main():
         db.add_all(gates.values())
         db.flush()
         now = datetime.now(timezone.utc).replace(hour=10, minute=0, second=0, microsecond=0)
-        def match(name, start_days, n_days, id_match):
-            ev = Event(venue_id=v.id, name=name, published=True, requires_cnic=id_match)
+        def match(name, start_days, n_days, id_match, away, fmt, number=None):
+            ev = Event(venue_id=v.id, name=name, published=True, requires_cnic=id_match,
+                       home_team="pk", away_team=away, match_format=fmt, match_number=number)
             ev.days = [EventDay(starts_at=now + timedelta(days=start_days + i)) for i in range(n_days)]
             db.add(ev)
             db.flush()
@@ -61,8 +62,8 @@ def main():
                     db.add(TicketCategory(event_day_id=d.id, enclosure_id=encs[code].id,
                                           category_name=CAT_NAME[encs[code].category], price_pkr=price, capacity=cap))
             return ev
-        test = match("Pakistan v England · 1st Test", 30, 3, True)
-        match("Pakistan v Australia · T20", 45, 1, False)
+        test = match("Pakistan v England · 1st Test", 30, 3, True, "gb-eng", "test", 1)
+        match("Pakistan v Australia · T20I", 45, 1, False, "au", "t20i")
         db.flush()
         user(db, "admin@example.com", Role.pcb_admin, "PCB Admin")
         op = user(db, "gate10@example.com", Role.gate_operator, "Gate 10 Operator")

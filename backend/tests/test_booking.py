@@ -108,10 +108,11 @@ def test_admin_edit_and_delete_event(client, admin_headers, customer_headers, ma
     d = client.get(f"/api/admin/events/{ev}", headers=admin_headers).json()
     day = d["days"][0]
     r = client.patch(f"/api/admin/events/{ev}", headers=admin_headers, json={
-        "name": "Renamed", "sale_opens_at": "2030-01-01T00:00:00Z",
+        "name": "Renamed", "home_team": "pk", "away_team": "au", "match_format": "t20i", "match_number": 2, "sale_opens_at": "2030-01-01T00:00:00Z",
         "days": [{"id": day["id"], "starts_at": "2030-02-01T10:00:00Z"}, {"starts_at": "2030-02-02T10:00:00Z"}]})
     assert r.status_code == 200
     d = client.get(f"/api/admin/events/{ev}", headers=admin_headers).json()
+    assert (d["home_team"], d["away_team"], d["match_format"], d["match_number"]) == ("pk", "au", "t20i", 2)
     assert d["name"] == "Renamed" and len(d["days"]) == 2 and len(d["inventory"]) == 2  # new day cloned stands
     # clear sale opening via explicit null
     client.patch(f"/api/admin/events/{ev}", headers=admin_headers, json={"sale_opens_at": None})

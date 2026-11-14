@@ -3,12 +3,14 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { ErrorNote } from "@/components/admin";
+import { Flag } from "@/components/Flag";
+import { FORMATS, TEAMS, matchTitle, ordinal } from "@/lib/teams";
 
 interface Venue { id: string; name: string; enclosures: { id: string; name: string; code: string; category: string; capacity: number }[] }
 const CAT_NAME: Record<string, string> = { vvip: "VVIP", vip: "VIP", premium: "Premium", first: "First Class", general: "General", pavilion: "Main Pavilion" };
 interface StandRow { on: boolean; price: string; cap: string }
 
-interface Detail { id: string; name: string; venue_id: string; published: boolean; requires_cnic: boolean; sale_opens_at: string | null; sale_closes_at: string | null;
+interface Detail { id: string; name: string; home_team: string | null; away_team: string | null; match_format: string | null; match_number: number | null; series: string | null; venue_id: string; published: boolean; requires_cnic: boolean; sale_opens_at: string | null; sale_closes_at: string | null;
   days: { id: string; starts_at: string; has_sales: boolean }[];
   inventory: { id: string; event_day_id: string; enclosure_id: string; price_pkr: number; capacity: number; sold: number; reserved: number }[] }
 const local = (iso: string | null) => { if (!iso) return ""; const d = new Date(iso); const p = (n: number) => String(n).padStart(2, "0"); return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}T${p(d.getHours())}:${p(d.getMinutes())}`; };
@@ -20,6 +22,8 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
   const router = useRouter();
   const [venues, setVenues] = useState<Venue[]>([]); const [venueId, setVenueId] = useState("");
   const [name, setName] = useState(""); const [cnic, setCnic] = useState(false); const [publish, setPublish] = useState(false);
+  const [home, setHome] = useState("pk"); const [away, setAway] = useState(""); const [format, setFormat] = useState("test");
+  const [number, setNumber] = useState<number | null>(null); const [series, setSeries] = useState(""); const [titleEdited, setTitleEdited] = useState(false);
   const [days, setDays] = useState<string[]>([""]); const [opens, setOpens] = useState(""); const [closes, setCloses] = useState("");
   const [rows, setRows] = useState<Record<string, StandRow>>({});
   const [held, setHeld] = useState<Record<string, number>>({});
@@ -30,11 +34,13 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
       const v = await api<Venue[]>("/admin/venues"); setVenues(v);
       if (!eventId) { setVenueId(v[0]?.id ?? ""); return; }
       const d = await api<Detail>(`/admin/events/${eventId}`);
-      setDetail(d); setVenueId(d.venue_id); setName(d.name); setCnic(d.requires_cnic); setPublish(d.published);
+      setDetail(d); setVenueId(d.venue_id); setName(d.name); setTitleEdited(true);
+      setHome(d.home_team ?? ""); setAway(d.away_team ?? ""); setFormat(d.match_format ?? "test"); setNumber(d.match_number); setSeries(d.series ?? ""); setCnic(d.requires_cnic); setPublish(d.published);
       setOpens(local(d.sale_opens_at)); setCloses(local(d.sale_closes_at));
       setDays(d.days.map((x) => local(x.starts_at))); setDayIds(d.days.map((x) => x.id));
     })().catch((e) => setErr(e.message));
   }, [eventId]);
+  useEffect(() => { if (!titleEdited) setName(matchTitle(home, away, format, number)); }, [home, away, format, number, titleEdited]);
   const venue = venues.find((v) => v.id === venueId);
   useEffect(() => {
     if (!venue) return;
@@ -55,7 +61,9 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
     e.preventDefault(); setErr("");
     if (!venue) return;
     const active = venue.enclosures.filter((x) => rows[x.id]?.on);
-    if (!name.trim()) return setErr("Enter a match name.");
+    if (!home || !away) return setErr("Choose both teams.");
+    if (home === away) return setErr("The two teams must be different.");
+    if (!name.trim()) return setErr("Enter a match title.");
     if (days.some((d) => !d)) return setErr("Set a date and time for every match day.");
     if (active.length === 0) return setErr("Select at least one stand.");
     for (const x of active) {
@@ -69,7 +77,7 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
       try {
         setBusy("Saving match…");
         await api(`/admin/events/${detail.id}`, { method: "PATCH", json: {
-          name: name.trim(), requires_cnic: cnic, sale_opens_at: opens ? iso(opens) : null, sale_closes_at: closes ? iso(closes) : null,
+          name: name.trim(), requires_cnic: cnic, home_team: home, away_team: away, match_format: format, match_number: number, series: series.trim() || null, sale_opens_at: opens ? iso(opens) : null, sale_closes_at: closes ? iso(closes) : null,
           days: days.map((d, i) => ({ id: dayIds[i], starts_at: iso(d) })) } });
         const d2 = await api<Detail>(`/admin/events/${detail.id}`);
         for (const x of venue.enclosures) {
@@ -90,7 +98,7 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
     try {
       setBusy("Creating match…");
       const ev = await api<{ id: string; day_ids: string[] }>("/admin/events", { method: "POST", json: {
-        venue_id: venue.id, name: name.trim(), requires_cnic: cnic, day_starts_at: days.map(iso),
+        venue_id: venue.id, name: name.trim(), requires_cnic: cnic, home_team: home, away_team: away, match_format: format, match_number: number, series: series.trim() || null, day_starts_at: days.map(iso),
         sale_opens_at: opens ? iso(opens) : null, sale_closes_at: closes ? iso(closes) : null } });
       let n = 0; const total = ev.day_ids.length * active.length;
       for (const day of ev.day_ids) for (const x of active) {
@@ -107,7 +115,12 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
       <h1>{editing ? "Edit match" : "New match"}</h1><ErrorNote e={err} />
       <div className="card" style={{ marginBottom: 14 }}>
         <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(220px,1fr))", gap: 14 }}>
-          <label className="field"><span>Match name</span><input className="input" value={name} onChange={(e) => setName(e.target.value)} placeholder="Pakistan v England · 1st Test" /></label>
+          <label className="field"><span>Format</span><select className="input" value={format} onChange={(e) => { setFormat(e.target.value); if (editing) setTitleEdited(false); }}>{FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}</select></label>
+          <div className="field"><span>Home team</span><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Flag code={home} size={28} /><select className="input" aria-label="Home team" value={home} onChange={(e) => { setHome(e.target.value); if (editing) setTitleEdited(false); }}><option value="">Select team</option>{TEAMS.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></div></div>
+          <div className="field"><span>Opponent</span><div style={{ display: "flex", alignItems: "center", gap: 8 }}><Flag code={away} size={28} /><select className="input" aria-label="Opponent" value={away} onChange={(e) => { setAway(e.target.value); if (editing) setTitleEdited(false); }}><option value="">Select team</option>{TEAMS.filter((t) => t.code !== home).map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></div></div>
+          <label className="field"><span>Match number (optional)</span><select className="input" value={number ?? ""} onChange={(e) => { setNumber(e.target.value ? Number(e.target.value) : null); if (editing) setTitleEdited(false); }}><option value="">None</option>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{ordinal(n)} {FORMATS.find((f) => f.value === format)?.label}</option>)}</select></label>
+          <label className="field"><span>Series / tour (optional)</span><input className="input" value={series} onChange={(e) => setSeries(e.target.value)} placeholder="England tour of Pakistan 2026" /></label>
+          <label className="field"><span>Match title (shown to fans)</span><input className="input" value={name} onChange={(e) => { setName(e.target.value); setTitleEdited(true); }} />{titleEdited && !editing && <button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 6 }} onClick={() => setTitleEdited(false)}>Reset to automatic</button>}</label>
           <label className="field"><span>Venue</span><select className="input" disabled={editing} value={venueId} onChange={(e) => setVenueId(e.target.value)}>{venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
           <label className="field"><span>Ticket sales open (optional)</span><input className="input" type="datetime-local" value={opens} onChange={(e) => setOpens(e.target.value)} /></label>
           <label className="field"><span>Ticket sales close (optional)</span><input className="input" type="datetime-local" value={closes} onChange={(e) => setCloses(e.target.value)} /></label>
