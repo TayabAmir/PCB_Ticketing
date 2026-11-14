@@ -63,7 +63,7 @@ export default function Fixtures({ events }: { events: EventSummary[] }) {
                   <div className="fx-bottom">
                     <div className="fx-info">
                       <div>{e.series || (e.home_team && e.away_team ? `${teamName(e.home_team)} v ${teamName(e.away_team)}` : e.name)}{` - ${women ? "Women" : "Men"}`}{sub(e).split(" · ")[0] ? ` · ${sub(e).split(" · ")[0]}` : ""}</div>
-                      <div>Gaddafi Stadium, Lahore{e.requires_cnic && st !== "completed" ? " · CNIC required" : ""}</div>
+                      <div>{e.venue}{e.city ? `, ${e.city}` : ""}{e.requires_cnic && st !== "completed" ? " · CNIC required" : ""}</div>
                     </div>
                     {st !== "completed" && <span className={`fx-btn${sale.state === "open" ? "" : " off"}`}>{sale.state === "open" ? "Buy Tickets" : sale.label}</span>}
                   </div>

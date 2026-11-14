@@ -5,6 +5,8 @@ class Settings(BaseSettings):
     database_url: str = "postgresql+psycopg://pcb:pcb@localhost:5433/pcb"
     jwt_secret: str = "dev-secret-change-me-dev-secret-change-me"
     jwt_expire_minutes: int = 60 * 12
+    org_name: str = "Pakistan Cricket Board"
+    site_name: str = "Pakistan Cricket Tickets"
     reservation_ttl_minutes: int = 10
     max_tickets_per_booking: int = 6
     payment_provider: str = "mock"  # mock | safepay

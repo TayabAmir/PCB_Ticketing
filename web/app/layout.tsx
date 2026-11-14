@@ -1,24 +1,31 @@
 import type { Metadata, Viewport } from "next";
+import { serverApi } from "@/lib/api";
+import type { SiteInfo } from "@/lib/types";
 import "./globals.css";
 import AuthProvider from "@/components/AuthProvider";
 import Header from "@/components/Header";
 
-export const metadata: Metadata = {
-  title: "Pakistan Cricket Tickets",
-  description: "Official digital tickets for matches at Gaddafi Stadium, Lahore.",
-  manifest: "/manifest.webmanifest",
-  icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
-};
+export async function generateMetadata(): Promise<Metadata> {
+  const site = await serverApi<SiteInfo>("/site");
+  return {
+    title: site?.site_name ?? "Pakistan Cricket Tickets",
+    description: `Official digital tickets for matches${site?.venue ? ` at ${site.venue}${site.city ? `, ${site.city}` : ""}` : ""}.`,
+    manifest: "/manifest.webmanifest",
+    icons: { icon: "/icon-192.png", apple: "/icon-192.png" },
+  };
+}
 export const viewport: Viewport = { themeColor: "#01411C", width: "device-width", initialScale: 1 };
 
-export default function RootLayout({ children }: { children: React.ReactNode }) {
+export default async function RootLayout({ children }: { children: React.ReactNode }) {
+  const site = await serverApi<SiteInfo>("/site");
+  const place = site?.venue ? `${site.venue}${site.city ? `, ${site.city}` : ""}` : "";
   return (
     <html lang="en">
       <body>
         <AuthProvider>
           <Header />
           {children}
-          <footer className="footer"><div className="container">Pakistan Cricket Board digital ticketing. Gaddafi Stadium, Lahore.</div></footer>
+          <footer className="footer"><div className="container">{site?.org_name ?? "Pakistan Cricket Board"} digital ticketing.{place ? ` ${place}.` : ""}</div></footer>
         </AuthProvider>
       </body>
     </html>

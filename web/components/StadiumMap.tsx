@@ -48,7 +48,7 @@ function Label({ a0, a1, ra, rb, lines, fill, fs, radial = false }: { a0: number
   })}</>;
 }
 
-export default function StadiumMap({ stands, selected, onSelect }: { stands: Availability[]; selected: string | null; onSelect: (code: string) => void }) {
+export default function StadiumMap({ venue, stands, selected, onSelect }: { venue: string; stands: Availability[]; selected: string | null; onSelect: (code: string) => void }) {
   const byCode = useMemo(() => Object.fromEntries(stands.map((s) => [s.stand_code, s])), [stands]);
   const selGate = selected ? byCode[selected]?.gate_number ?? null : null;
   const strips = SEGMENTS.filter((s): s is Strip => s.kind === "strip");
@@ -58,7 +58,7 @@ export default function StadiumMap({ stands, selected, onSelect }: { stands: Ava
   const THIN = R0 + 26;
 
   return (
-    <svg viewBox="0 0 600 600" role="img" aria-label="Gaddafi Stadium stand map" style={{ width: "100%", maxWidth: 640, height: "auto", display: "block", margin: "0 auto" }}>
+    <svg viewBox="0 0 600 600" role="img" aria-label={`${venue} stand map`} style={{ width: "100%", maxWidth: 640, height: "auto", display: "block", margin: "0 auto" }}>
       <defs><clipPath id="pitch"><circle cx={CX} cy={CY} r={172} /></clipPath></defs>
       <circle cx={CX} cy={CY} r={174} fill="#4f9a4a" />
       <g clipPath="url(#pitch)">{Array.from({ length: 14 }, (_, b) => <rect key={b} x={128 + b * 24.6} y={120} width={24.6} height={360} fill={b % 2 ? "#58a352" : "#4a9145"} />)}</g>

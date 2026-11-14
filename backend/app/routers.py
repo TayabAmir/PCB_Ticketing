@@ -336,10 +336,21 @@ def patch_inventory(inventory_id: str, b: InventoryPatch, db: Session = Depends(
 
 
 # ---------- public browse ----------
+@router.get("/site", dependencies=[by_ip("public", "rate_public_per_min")])
+def site_info(db: Session = Depends(get_db)):
+    """Public site configuration, so the web app shows live values instead of hardcoded ones."""
+    v = db.scalar(select(Venue).order_by(Venue.name))
+    return {"org_name": settings.org_name, "site_name": settings.site_name,
+            "venue": v.name if v else None, "city": v.city if v else None,
+            "reservation_minutes": settings.reservation_ttl_minutes,
+            "max_tickets_per_booking": settings.max_tickets_per_booking}
+
 @router.get("/events", dependencies=[by_ip("public", "rate_public_per_min")])
 def list_events(db: Session = Depends(get_db)):
     evs = db.scalars(select(Event).where(Event.published.is_(True))).all()
-    return [{"id": e.id, "name": e.name, "venue_id": e.venue_id, "requires_cnic": e.requires_cnic,
+    venues = {v.id: v for v in db.scalars(select(Venue))}
+    return [{"id": e.id, "name": e.name, "venue_id": e.venue_id,
+             "venue": venues[e.venue_id].name, "city": venues[e.venue_id].city, "requires_cnic": e.requires_cnic,
              "category": e.category, "home_team": e.home_team, "away_team": e.away_team, "match_format": e.match_format,
              "match_number": e.match_number, "series": e.series,
              "sale_opens_at": e.sale_opens_at, "sale_closes_at": e.sale_closes_at,

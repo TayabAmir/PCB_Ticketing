@@ -4,13 +4,12 @@ import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { fmtDate, saleState } from "@/lib/format";
 import { pkr } from "@/lib/format";
-import type { Availability, Booking, EventDetail } from "@/lib/types";
+import type { Availability, Booking, EventDetail, SiteInfo } from "@/lib/types";
 import { useAuth } from "./AuthProvider";
 import StadiumMap, { CAT_COLOR, CAT_LABEL } from "./StadiumMap";
 
-const MAX_TICKETS = 6;
 
-export default function Purchase({ event }: { event: EventDetail }) {
+export default function Purchase({ event, site }: { event: EventDetail; site: SiteInfo }) {
   const router = useRouter();
   const { me, ready } = useAuth();
   const [dayId, setDayId] = useState(event.days[0]?.id ?? "");
@@ -32,7 +31,7 @@ export default function Purchase({ event }: { event: EventDetail }) {
   useEffect(() => { if (me && !name) setName(me.full_name); }, [me, name]);
 
   const row = avail.find((a) => a.stand_code === sel) ?? null;
-  const max = row ? Math.min(MAX_TICKETS, row.available) : 1;
+  const max = row ? Math.min(site.max_tickets_per_booking, row.available) : 1;
   const effQty = event.requires_cnic ? 1 : Math.min(qty, max || 1);
   const legend = useMemo(() => {
     const m = new Map<string, number>();
@@ -77,7 +76,7 @@ export default function Purchase({ event }: { event: EventDetail }) {
         {event.requires_cnic && <div className="alert ok" style={{ marginTop: 12 }}>This match needs identity verification. One ticket per CNIC, in the buyer's own name.</div>}
         <div style={{ padding: "8px 0 4px", opacity: loading ? 0.5 : 1 }}>
           <button type="button" className="btn btn-outline btn-sm mapzoom" onClick={() => setZoom((z) => !z)} aria-pressed={zoom}>{zoom ? "Zoom out" : "Zoom in on map"}</button>
-          <div className="mapwrap"><div style={{ width: zoom ? "190%" : "100%" }}><StadiumMap stands={avail} selected={sel} onSelect={pick} /></div></div>
+          <div className="mapwrap"><div style={{ width: zoom ? "190%" : "100%" }}><StadiumMap venue={event.venue} stands={avail} selected={sel} onSelect={pick} /></div></div>
           <div className="legend">
             {legend.map(({ k, price }) => <span key={k}><i style={{ background: CAT_COLOR[k] }} />{CAT_LABEL[k]} · from {pkr(price)}</span>)}
             <span><i style={{ background: "#6b6b6b", borderRadius: "50%" }} />Gate (for reference)</span>
@@ -102,13 +101,13 @@ export default function Purchase({ event }: { event: EventDetail }) {
                   <button aria-label="Fewer tickets" onClick={() => setQty(Math.max(1, effQty - 1))}>−</button>
                   <b style={{ minWidth: 18, textAlign: "center" }}>{effQty}</b>
                   <button aria-label="More tickets" onClick={() => setQty(Math.min(max, effQty + 1))}>+</button>
-                  <span className="small muted">max {MAX_TICKETS}</span>
+                  <span className="small muted">max {site.max_tickets_per_booking}</span>
                 </div>)}
             </div>
             <div>
               <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600, marginBottom: 8 }}><span>Total</span><span>{row ? pkr(row.price_pkr * effQty) : "PKR 0"}</span></div>
               {!identity && <button className="btn btn-primary" style={{ width: "100%" }} onClick={proceed} disabled={busy || notOpen}>{event.requires_cnic ? "Continue" : busy ? "Reserving…" : "Continue to payment"}</button>}
-              <div className="small muted" style={{ marginTop: 6 }}>Seats are held for 10 minutes while you pay.</div>
+              <div className="small muted" style={{ marginTop: 6 }}>Seats are held for {site.reservation_minutes} minutes while you pay.</div>
             </div>
           </div>
           {err && <div className="alert err" role="alert" style={{ marginTop: 12 }}>{err}</div>}

@@ -135,3 +135,10 @@ def test_delete_event_without_bookings(client, admin_headers, match):
     ev = client.get("/api/admin/events", headers=admin_headers).json()[0]["id"]
     assert client.delete(f"/api/admin/events/{ev}", headers=admin_headers).status_code == 200
     assert client.get("/api/admin/events", headers=admin_headers).json() == []
+
+
+def test_site_info_and_event_venue(client, match):
+    s = client.get("/api/site").json()
+    assert s["venue"] == "Gaddafi Stadium" and s["reservation_minutes"] == 10 and s["max_tickets_per_booking"] == 6
+    ev = client.get("/api/events").json()[0]
+    assert ev["venue"] == "Gaddafi Stadium" and ev["city"] == "Lahore"
