@@ -2,9 +2,9 @@
 import { useMemo, useState } from "react";
 import Link from "next/link";
 import type { EventSummary } from "@/lib/types";
-import { fmtDate, matchStatus, saleState, type MatchStatus } from "@/lib/format";
-import { Matchup } from "./Flag";
-import { formatLabel, ordinal } from "@/lib/teams";
+import { fmtDate, fmtTime, matchStatus, saleState, type MatchStatus } from "@/lib/format";
+import { Flag } from "./Flag";
+import { formatLabel, ordinal, teamName } from "@/lib/teams";
 
 function span(e: EventSummary) {
   const first = e.days[0]?.starts_at; const last = e.days[e.days.length - 1]?.starts_at;
@@ -40,19 +40,32 @@ export default function Fixtures({ events }: { events: EventSummary[] }) {
           </div>
         </div>
         {rows.length === 0 ? <p className="muted">No {status === "all" ? "" : status + " "}{cat === "men" ? "men's" : "women's"} matches to show.</p> : (
-          <div className="grid3">
+          <div className="fx-list">
             {rows.map(({ e, st }) => {
               const sale = saleState(e.sale_opens_at, e.sale_closes_at);
+              const women = e.category === "women";
+              const sfx = women ? " Women" : " Men";
+              const first = e.days[0]?.starts_at;
+              const pill = st === "live" ? "Live" : st === "completed" ? "Completed" : "Upcoming";
               return (
-                <Link key={e.id} href={`/matches/${e.id}`} className="card fixture" style={{ color: "inherit" }}>
-                  <div className="when">{span(e).toUpperCase()}</div>
-                  <h3><Matchup category={e.category} home={e.home_team} away={e.away_team} title={e.name} size={22} /></h3>
-                  {sub(e) && <div className="small" style={{ fontWeight: 600 }}>{sub(e)}</div>}
-                  <div className="muted small">Gaddafi Stadium, Lahore</div>
-                  <div style={{ marginTop: 10, display: "flex", gap: 6, flexWrap: "wrap" }}>
-                    {st === "completed" ? <span className="tag gray">Completed</span>
-                      : <>{st === "live" && <span className="tag live">● Live</span>}<span className={`tag${sale.state === "open" ? "" : " warn"}`}>{sale.label}</span></>}
-                    {e.requires_cnic && st !== "completed" && <span className="tag warn">CNIC required</span>}
+                <Link key={e.id} href={`/matches/${e.id}`} className="fx-card">
+                  <div className="fx-top">
+                    <div className="fx-date">{span(e)}</div>
+                    {e.home_team && e.away_team ? (
+                      <div className="fx-teams">
+                        <div className="fx-team home"><span className="nm">{teamName(e.home_team)}{sfx}</span><Flag code={e.home_team} size={44} /></div>
+                        <span className={`fx-pill ${st}`}>{pill}</span>
+                        <div className="fx-team away"><Flag code={e.away_team} size={44} /><span className="nm">{teamName(e.away_team)}{sfx}</span></div>
+                      </div>
+                    ) : <div className="fx-teams"><div className="fx-team"><span className="nm">{e.name}</span></div><span className={`fx-pill ${st}`}>{pill}</span></div>}
+                    {first && <div className="fx-time">{fmtTime(first)} Pakistan time</div>}
+                  </div>
+                  <div className="fx-bottom">
+                    <div className="fx-info">
+                      <div>{e.series || (e.home_team && e.away_team ? `${teamName(e.home_team)} v ${teamName(e.away_team)}` : e.name)}{` - ${women ? "Women" : "Men"}`}{sub(e).split(" · ")[0] ? ` · ${sub(e).split(" · ")[0]}` : ""}</div>
+                      <div>Gaddafi Stadium, Lahore{e.requires_cnic && st !== "completed" ? " · CNIC required" : ""}</div>
+                    </div>
+                    {st !== "completed" && <span className={`fx-btn${sale.state === "open" ? "" : " off"}`}>{sale.state === "open" ? "Buy Tickets" : sale.label}</span>}
                   </div>
                 </Link>
               );
