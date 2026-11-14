@@ -1,99 +1,100 @@
-# Keeping the Ticket Sale Running When Lakhs of Fans Arrive
+# PCB Digital Ticketing: Built for Sale Day
 
-*A short briefing for PCB decision makers. Costs are list prices from public sources, in US dollars, and must be confirmed with each provider.*
+*A product proposal for PCB. It describes what the platform does, how it fits with what PCB already uses, and the options for handling very large crowds and payments. Costs are list prices from public sources, in US dollars, and must be confirmed in writing.*
 
 ---
 
-## 1. What we are trying to do
+## 1. What we have built
 
-When tickets for a big match go on sale (for example Pakistan v India), **one or two lakh fans may open the website in the same minute**, for a stadium that holds far fewer people. If every one of them reaches the booking system at once, it slows down or crashes. Honest fans lose, and resellers with automated tools win.
+A complete digital ticketing platform for Gaddafi Stadium:
 
-Our plan is a **virtual waiting room**, the same idea as a queue outside a stadium gate:
+- **Fans** pick a match, choose their stand on an interactive stadium map, pay online, and receive a QR ticket (on screen and as a PDF) showing their name and, for ID-verified matches, their CNIC.
+- **One ticket per CNIC** for ID-verified matches, and a booking engine tested never to sell the same seat twice.
+- **Gate staff** scan the QR code on any phone. The screen turns green (admit) or red (do not admit), and a ticket can only be used once.
+- **PCB administrators** create matches, set prices and sale times, watch sales and a live gate dashboard, and manage refunds.
+- It is **tested under load**: 1,500 simultaneous buyers for 600 tickets with no overselling, no duplicate entries and no errors.
 
-- Fans arrive at the site and are placed in an orderly online queue, first come, first served.
-- A fixed number of people per minute are let through to buy. The number matches what the booking and payment systems can safely handle.
-- Everyone else waits on a simple page that shows their place. They do not need to keep refreshing, and they keep their place.
-- Only people who reach the front can book, so the booking system never gets overloaded.
+## 2. What PCB uses today (from public information)
 
-This is paired with two things already built into our system: **one ticket per CNIC** for ID-verified matches, and a booking system tested to **never sell the same seat twice**.
-
-## 2. Why this matters
-
-Ticket sales for popular cricket have failed before, in Pakistan and abroad:
-
-| Event | What happened |
+| Area | What we found |
 |---|---|
-| PSL ticketing, April 2026 | Online sales were paused after heavy traffic crashed the site; fans were sent to counters. |
-| PSL ticketing, 2024 and 2018 | A cyberattack on the ticket site (2024) and a website crash (2018). |
-| ICC World Cup 2023 (India) | The ticket app and website went down for about 40 minutes at the start of the sale. |
-| IPL 2024 opener | The ticketing platform crashed; queues of 1.4 to 2 lakh people were reported for a ground of about 38,000. |
-| Taylor Swift (Ticketmaster, 2022) | About 3.5 billion requests, mostly automated bots, overwhelmed the system. |
+| **Online ticket sales** | The official PSL site is pcb.tcs.com.pk, reported to be run by TCS for PSL 10 and 11, with paper tickets collected at TCS Express Centres. Earlier PCB sales used Bookme.pk (from 2021, with QR entry) and Yayvo with TCS (2017 to 2019). |
+| **Payment methods** | Cards, **JazzCash** and **Easypaisa**. Bookme also supported HBL, Bank Alfalah and Askari. PSL 11 refunds go back to the original method. |
+| **Website protection** | PCB's websites (pcb.com.pk and pcb.tcs.com.pk) run behind **Cloudflare**, visible in their public web headers. |
+| **Ticket rules** | A limit per CNIC (five per match for the 2026 tri-series) and physical counters as a fallback. |
+| **Direction** | In March 2026 PCB was reported to be **considering digital tickets for VIP and Premium enclosures** in Karachi, Lahore and Rawalpindi, to speed up entry. |
+| **Pain points** | Sale-day failures: 2018 (website crash), 2024 (cyberattack on the ticket site), January 2025 (Champions Trophy site down under heavy traffic), April 2026 (PSL online sales paused after a crash). |
 
-Successful sales use a waiting room, and often also check people in advance.
+**How our platform fits.** It works alongside this setup rather than replacing it overnight: TCS counters and physical tickets can continue, fans pay with the **same methods they already use** (cards, JazzCash, Easypaisa), and the crowd protection below uses **Cloudflare**, which PCB's sites already run on.
 
-## 3. Advantages for PCB
+Sources are news reports and public web information, so details may be out of date.
 
-- **No crashes on sale day.** The booking system is protected, so sales stay up.
-- **Fairness.** First come, first served in an orderly queue. Combined with one ticket per CNIC, it is hard for bots and resellers to take seats.
-- **Better fan experience.** A calm page that shows the person's place, instead of an error page or endless refreshing.
-- **Protection for PCB's reputation** on the biggest days of the season.
-- **Predictable costs.** Pay for the waiting room only when needed.
-- **Existing counters stay as a backup.** TCS and other physical channels remain available if anything goes wrong.
+## 3. The problem this plan solves
 
-## 4. The options and what they cost
+For a big match (for example Pakistan v India), **one or two lakh fans may open the website in the same minute** for a stadium that holds far fewer. If every one of them reaches the booking system at once, it slows down or crashes, honest fans lose, and automated tools win. Reported queues of 1.4 to 2 lakh people for a 38,000-seat IPL ground show this is realistic.
 
-| Option | What it is | What it can and cannot do | Approximate cost |
-|---|---|---|---|
-| **A. Cloudflare Business plan** | A well-known global provider with a basic waiting room included | First-come queue only. Someone must switch it on by hand. Their standard waiting page (not PCB-branded). | About **$200 to $250 per month** |
-| **B. Cloudflare Enterprise** | Same provider, higher tier | Starts automatically at the sale time. PCB-branded page. Random (lottery) option. Dedicated support during the sale. | **Custom quote** (not published) |
-| **C. Queue-it** | The best-known specialist waiting-room provider, built for ticket sales | Full-featured, with strong bot protection and expert support | Quote only. Marketplace listings show about **$16,000 to $21,000 per year** |
-| **D. AWS Virtual Waiting Room** | An open-source waiting room that we run on Amazon's cloud | Flexible and cheap, but we operate and test it ourselves. Needs raised Amazon limits for very large crowds. | AWS estimates about **$300 for 100,000 users over a 2-hour event** |
-| **E. Build it ourselves** | Our own queue inside the website | No extra vendor. But it must itself survive 2 lakh visitors, which is hard and risky. | Engineering time, plus servers |
+The answer is a **virtual waiting room**, like a queue outside a stadium gate: fans wait in an orderly online line (first come, first served), a fixed number per minute are let through to buy, and the booking system never gets overloaded. Combined with one ticket per CNIC, it is hard for bots and resellers to take the seats.
 
-*Other providers (Akamai, Imperva, DataDome) offer similar enterprise products with prices on request.*
+## 4. Advantages for PCB
 
-**For the very biggest matches there is another approach: a lottery.** Fans register in advance, winners are drawn at random, and each winner gets a booking time. The Paris 2024 Olympics used this: 4 million people applied, and it avoided a stampede entirely. It is fairer than racing, and it works with options A to D.
+- **No crashes on the biggest days**, and protection for PCB's reputation.
+- **Fairness:** an orderly queue plus the CNIC rule.
+- **A calmer fan experience:** a page that shows their place, instead of an error.
+- **Faster entry** with QR tickets and phone scanning at the gate.
+- **Predictable cost:** pay for extra capacity only when needed.
+- **A safety net:** physical counters and TCS remain available.
 
-## 5. Payments: choosing how fans pay (Safepay was only a placeholder)
+## 5. Waiting room options and costs
 
-**How Pakistanis actually pay online.** According to the State Bank of Pakistan's FY2024-25 report, **93% of e-commerce payments use mobile wallets and bank accounts, and only 7% use cards.** PCB's past online sales accepted Easypaisa, JazzCash, cards and Nift, and PSL 11 refunds go back to the original method (JazzCash, Easypaisa or card). So **wallets (JazzCash, Easypaisa) and Raast must come first; cards are secondary.**
+| Option | What it is | Approximate cost |
+|---|---|---|
+| **A. Cloudflare Business plan** | PCB's sites already run on Cloudflare. Basic waiting room included: first-come queue, switched on by hand, standard waiting page. | About **$200 to $250 per month** |
+| **B. Cloudflare Enterprise** | Starts automatically at sale time, PCB-branded page, random (lottery) option, support during the sale. | **Custom quote** |
+| **C. Queue-it** | The best-known specialist ticketing waiting room, with bot protection. | Quote only; marketplace listings show about **$16,000 to $21,000 per year** |
+| **D. AWS Virtual Waiting Room** | Open source, run on Amazon's cloud by us. | AWS estimates about **$300 for 100,000 users over 2 hours** |
+| **E. Built into our platform** | No extra vendor, but it must survive the whole crowd itself, which is risky. | Engineering time and servers |
 
-| Option | What fans can pay with | Reported fee* | Notes |
-|---|---|---|---|
-| **Safepay** | Cards, JazzCash, Easypaisa, Raast, PayPak | 2.5% per sale, taxes included (their help page, which says it was updated); one third-party site says 2.9% + Rs 30 | One integration for everything. Settlement time not stated. Online API documentation. |
-| **PayFast** (APPS / Avanza) | Cards, wallets, bank accounts, Raast | About 3% reported for cards; wallets 1.5% to 3% | State Bank licensed since 2021. First gateway to offer Raast merchant payments. |
-| **Paymob Pakistan** | Cards, JazzCash, Easypaisa | Not published (third parties say 1.5% to 2.5%) | Fast onboarding. |
-| **JazzCash and Easypaisa directly** | Their own wallets (the most used by fans) | About 1.5% to 2.5% (third-party estimates) | Merchant account in PCB's own name. Reported next-day settlement. |
-| **Bank gateway** (HBL, Bank Alfalah, UBL) | Cards (Alfalah also its wallet and bank accounts) | Not published. Setup up to Rs 100,000 (HBL's FAQ) | Needs a PCB account with that bank. Card processing is slower to settle. |
-| **Raast QR directly** | Any bank or wallet app by scanning | Lowest. The government is reimbursing 0.5% (up to Rs 100) per payment until June 2026 | Instant. Growing quickly. |
+**Recommendation:** start with **Option A**, since PCB is already on Cloudflare. For a famous match, move to **Option B** (or compare with C and D) after a rehearsal with a simulated crowd. For the very biggest matches, consider **advance registration and a random draw** with time slots, as the Paris 2024 Olympics did.
 
-*Fees come from provider pages, news and comparison sites. They conflict and must be confirmed in writing.
+## 6. Payments: matching what fans already use
 
-**Two risks to understand**
-- **Wallet providers cut off middlemen in 2026.** After a federal investigation into online gambling (September 2026), JazzCash and Easypaisa were reported to have suspended payment collection for aggregators, and several payment companies reported frozen or delayed settlements. The reports do not name Safepay, PayFast or Paymob. PCB should ask each provider directly whether wallet payments are working today. **A direct PCB account with JazzCash and Easypaisa avoids this risk.**
-- **Wallets have outages.** JazzCash had a roughly two-hour processing outage in April 2026, and Easypaisa had problems in May and June 2026. On sale day we should not depend on a single provider.
+According to the State Bank of Pakistan's FY2024-25 report, **93% of e-commerce payments use wallets and bank accounts, and only 7% use cards.** Fans expect JazzCash and Easypaisa first, which matches what PCB's ticketing has accepted.
 
-**Our approach:** our system is built so the payment provider can be swapped or combined. We can offer fans several ways to pay and fall back to another provider if one has trouble.
+| Provider | Pay with | Reported fee* |
+|---|---|---|
+| **Safepay** | Cards, JazzCash, Easypaisa, Raast, PayPak | 2.5% with taxes included (some sites say 2.9% + Rs 30) |
+| **PayFast** (APPS) | Cards, wallets, bank accounts, Raast | About 3% for cards; wallets 1.5% to 3% |
+| **Paymob Pakistan** | Cards, JazzCash, Easypaisa | Not published |
+| **JazzCash and Easypaisa directly** | Their own wallets | About 1.5% to 2.5% |
+| **Bank gateways** (HBL, Alfalah, UBL) | Cards | Not published; HBL setup up to Rs 100,000 |
+| **Raast QR** | Any bank or wallet app | Lowest; the government reimburses 0.5% (up to Rs 100) until June 2026 |
 
-**Questions every provider must answer in writing:** how many payments per second they can handle on sale day and whether they will rehearse it with us; whether JazzCash and Easypaisa are live today; fee at PCB's volume; days to settle money; refunds through their system; and support during the sale.
+*Fees come from provider pages, news and comparison sites and conflict. Confirm in writing.
 
-## 6. Our recommendation
+**Risks to plan for**
+- In late 2026, JazzCash and Easypaisa were reported to have suspended payment collection for middlemen (aggregators) after an online-gambling investigation. A direct merchant account avoids this.
+- Wallets have outages (JazzCash in April 2026, Easypaisa in May and June 2026). We should not depend on one provider on sale day.
 
-1. **Now, and for ordinary matches:** start with **Option A**, at a few hundred dollars a month. Our own system handles accounts and the CNIC rule.
-2. **For a famous match (Pakistan v India, a final):** request quotes for **Options B and C**, and have us test **Option D** as the low-cost alternative. Choose after a rehearsal with a simulated crowd of about 2 lakh people.
-3. **For the very biggest matches:** use **advance registration plus a random draw** for time slots.
-4. **Payments:** do not rely on a single provider. Use one provider that offers cards, wallets and Raast in one checkout (shortlist Safepay and PayFast, chosen on written quotes and a sale-day rehearsal), plus **direct PCB merchant accounts with JazzCash and Easypaisa** as the main wallet route and backup. Add Raast QR.
-5. **Always** keep physical counters as a backup, and make sure the payment provider can handle the admission rate.
+**Our approach:** the platform accepts **several payment providers at once** and can fall back to another if one has trouble. Fans see cards, JazzCash and Easypaisa. Whichever gateway PCB or TCS already works with can be plugged in without rebuilding.
 
-## 7. What we need from PCB
+## 7. Designed so PCB can change things easily
 
-- Approval to proceed with Option A, and a monthly budget.
-- Permission to request quotes from Cloudflare, Queue-it and optionally Akamai.
-- A decision on whether big matches will use first-come or a lottery draw.
-- The expected size of the biggest sale and the stadium capacity for it.
-- Permission to open merchant accounts with JazzCash and Easypaisa in PCB's name, and to request quotes from Safepay, PayFast and one bank.
-- Who pays the payment fee (PCB, or added to the ticket price as a convenience fee).
+Anything that depends on a vendor is a replaceable part, not hard-wired:
+
+- **Payment providers:** switch on, switch off or add providers from settings.
+- **Waiting room and website protection:** works with Cloudflare today and can move to another provider.
+- **Match rules:** the CNIC rule, tickets per booking, sale times and prices are set by PCB admins for each match.
+- **Branding:** PCB logo, name and texts come from settings.
+
+## 8. To agree with PCB
+
+- Which payment gateway and merchant accounts to use (PCB's existing partners first).
+- The Cloudflare plan for the sale-day waiting room.
+- First-come or a lottery draw for the biggest matches.
+- Who pays the payment fee: PCB, or a convenience fee added to the ticket.
+- How the platform works alongside TCS counters and any existing ticketing agreement.
+- The sale-day rehearsal date and the expected crowd size for the biggest match.
 
 ---
 
-*Prices come from public listings and third-party sources, and may have changed. Treat them as estimates until quoted in writing. Crowd figures for past events come from news reports and are approximate.*
+*Prices and past events come from public listings, news reports and public web information, and may have changed. Treat them as estimates until confirmed.*
