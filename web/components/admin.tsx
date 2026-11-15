@@ -18,6 +18,26 @@ export function useAdminEvents() {
   return { events, eventId, setEventId, dayId, setDayId, reload, event: events.find((e) => e.id === eventId) };
 }
 
+/** "All matches" filter shared by the list tabs. The choice is remembered while moving between tabs. */
+const MATCH_KEY = "pcb_admin_match";
+export function useMatchFilter() {
+  const [events, setEvents] = useState<AdminEvent[]>([]); const [eventId, setId] = useState("");
+  useEffect(() => {
+    try { setId(sessionStorage.getItem(MATCH_KEY) ?? ""); } catch { /* storage unavailable: start with all matches */ }
+    api<AdminEvent[]>("/admin/events").then((l) => setEvents([...l].sort((a, b) => (a.days[0]?.starts_at ?? "").localeCompare(b.days[0]?.starts_at ?? "")))).catch(() => {});
+  }, []);
+  const setEventId = (v: string) => { setId(v); try { sessionStorage.setItem(MATCH_KEY, v); } catch { /* ignore */ } };
+  return { events, eventId, setEventId, param: eventId ? `event_id=${encodeURIComponent(eventId)}` : "" };
+}
+export function MatchFilter({ f }: { f: ReturnType<typeof useMatchFilter> }) {
+  const known = !f.eventId || f.events.length === 0 || f.events.some((e) => e.id === f.eventId);
+  return (
+    <select className="input" style={{ width: "auto", maxWidth: 320 }} aria-label="Match" value={known ? f.eventId : ""} onChange={(e) => f.setEventId(e.target.value)}>
+      <option value="">All matches</option>{f.events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
+    </select>
+  );
+}
+
 export function EventDayPicker({ s, withDay = true }: { s: ReturnType<typeof useAdminEvents>; withDay?: boolean }) {
   return (
     <div className="toolbar">

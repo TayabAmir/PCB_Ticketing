@@ -2,21 +2,23 @@
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { fmtDateTime, pkr } from "@/lib/format";
-import { Card, ErrorNote, Kpi, StatusTag } from "@/components/admin";
+import { Card, ErrorNote, Kpi, MatchFilter, StatusTag, useMatchFilter } from "@/components/admin";
 
 const METHOD: Record<string, string> = { card: "Card", jazzcash: "JazzCash", easypaisa: "Easypaisa", raast: "Raast QR" };
 interface P { id: string; booking_id: string; provider: string; method: string | null; provider_ref: string; amount_pkr: number; status: string; created_at: string }
 export default function Payments() {
+  const m = useMatchFilter();
   const [d, setD] = useState<{ by_status: Record<string, number>; items: P[] } | null>(null); const [rec, setRec] = useState<{ id: string; booking_id: string; amount_pkr: number; status: string }[]>([]); const [err, setErr] = useState("");
   async function refund(id: string) {
     if (!confirm("Refund this payment to the customer? This can't be undone.")) return;
     try { await api(`/admin/payments/${id}/refund`, { method: "POST" }); await load(); } catch (e) { setErr((e as Error).message); }
   }
-  const load = () => Promise.all([api<{ by_status: Record<string, number>; items: P[] }>("/admin/payments?limit=100"), api<typeof rec>("/admin/payments/reconcile")]).then(([a, b]) => { setD(a); setRec(b); }).catch((e) => setErr(e.message));
-  useEffect(() => { void load(); }, []);
+  const load = () => Promise.all([api<{ by_status: Record<string, number>; items: P[] }>(`/admin/payments?limit=100${m.param ? `&${m.param}` : ""}`), api<typeof rec>("/admin/payments/reconcile")]).then(([a, b]) => { setD(a); setRec(b); }).catch((e) => setErr(e.message));
+  useEffect(() => { void load(); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [m.param]);
   return (
     <>
       <h1>Payments</h1><ErrorNote e={err} />
+      <div className="toolbar"><MatchFilter f={m} /></div>
       <div className="kpis">{["paid", "initiated", "failed", "refunded"].map((k) => <Kpi key={k} label={k === "initiated" ? "Awaiting payment" : k[0].toUpperCase() + k.slice(1)} value={d?.by_status[k] ?? 0} />)}</div>
       {rec.length > 0 && <div className="alert err"><b>{rec.length} payment(s) need reconciliation.</b> Money was received but the booking could not be confirmed (paid after expiry or amount mismatch). Refund these.
         {rec.map((r) => <div key={r.id} style={{ marginTop: 8, display: "flex", gap: 10, alignItems: "center" }}><span className="small">Booking {r.booking_id.slice(0, 8)} · {pkr(r.amount_pkr)}</span><button className="btn btn-sm btn-outline" onClick={() => refund(r.id)}>Refund</button></div>)}</div>}

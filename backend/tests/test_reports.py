@@ -71,3 +71,20 @@ def test_ticket_management_void(client, customer_headers, admin_headers, match):
     assert scan(client, op, tok).json()["result"] == "void"
     acts = [a["action"] for a in client.get("/api/admin/audit-logs", headers=admin_headers).json()]
     assert "ticket.void" in acts
+
+
+def test_lists_filter_by_match(client, admin_headers, match, customer_headers):
+    from app.config import settings  # noqa: F401
+    from .test_booking import book
+    book_id = book(client, customer_headers, match["inv"], 2).json()["id"]
+    client.post(f"/api/bookings/{book_id}/pay", headers=customer_headers, json={"method": "card"})
+    ev = client.get("/api/admin/events", headers=admin_headers).json()[0]["id"]
+    for path in ("bookings", "payments", "tickets"):
+        assert client.get(f"/api/admin/{path}?event_id={ev}", headers=admin_headers).status_code == 200
+    assert client.get(f"/api/admin/bookings?event_id={ev}", headers=admin_headers).json()["total"] == 1
+    other = "00000000-0000-0000-0000-000000000000"
+    assert client.get(f"/api/admin/bookings?event_id={other}", headers=admin_headers).json()["total"] == 0
+    assert client.get(f"/api/admin/payments?event_id={other}", headers=admin_headers).json()["total"] == 0
+    assert client.get(f"/api/admin/payments?event_id={ev}", headers=admin_headers).json()["total"] == 1
+    assert client.get(f"/api/admin/tickets?event_id={other}", headers=admin_headers).json()["total"] == 0
+    assert client.get(f"/api/admin/refunds?event_id={other}", headers=admin_headers).json() == []

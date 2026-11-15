@@ -83,9 +83,13 @@ def refund_request(booking_id: str, reason: str = "", db: Session = Depends(get_
 
 
 @router.get("/admin/refunds")
-def list_refunds(db: Session = Depends(get_db), a: User = Depends(admin)):
+def list_refunds(event_id: Optional[str] = None, db: Session = Depends(get_db), a: User = Depends(admin)):
+    q = select(RefundRequest)
+    if event_id:
+        from ..reports import _event_bookings
+        q = q.where(RefundRequest.booking_id.in_(_event_bookings(event_id)))
     return [{"id": r.id, "booking_id": r.booking_id, "reason": r.reason, "status": r.status.value}
-            for r in db.scalars(select(RefundRequest))]
+            for r in db.scalars(q.order_by(RefundRequest.created_at.desc()))]
 
 
 @router.post("/admin/refunds/{refund_id}/decision")

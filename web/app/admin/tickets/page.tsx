@@ -1,18 +1,20 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
-import { ErrorNote, StatusTag } from "@/components/admin";
+import { ErrorNote, MatchFilter, StatusTag, useMatchFilter } from "@/components/admin";
 
 interface T { id: string; booking_id: string; status: string; redeemed_at: string | null }
 export default function Tickets() {
+  const m = useMatchFilter();
   const [d, setD] = useState<{ total: number; items: T[] } | null>(null); const [status, setStatus] = useState(""); const [bk, setBk] = useState(""); const [err, setErr] = useState("");
-  const load = () => api<{ total: number; items: T[] }>(`/admin/tickets?limit=100${status ? `&status=${status}` : ""}${bk ? `&booking_id=${bk}` : ""}`).then(setD).catch((e) => setErr(e.message));
-  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [status, bk]);
+  const load = () => api<{ total: number; items: T[] }>(`/admin/tickets?limit=100${status ? `&status=${status}` : ""}${bk ? `&booking_id=${bk}` : ""}${m.param ? `&${m.param}` : ""}`).then(setD).catch((e) => setErr(e.message));
+  useEffect(() => { const t = setTimeout(load, 250); return () => clearTimeout(t); /* eslint-disable-next-line react-hooks/exhaustive-deps */ }, [status, bk, m.param]);
   async function voidIt(id: string) { if (!confirm("Void this ticket? It will be rejected at the gate.")) return; setErr(""); try { await api(`/admin/tickets/${id}/void`, { method: "POST" }); await load(); } catch (e) { setErr((e as Error).message); } }
   return (
     <>
       <h1>Tickets</h1><ErrorNote e={err} />
       <div className="toolbar">
+        <MatchFilter f={m} />
         <input className="input" style={{ width: 300 }} placeholder="Filter by full booking id" value={bk} onChange={(e) => setBk(e.target.value.trim())} />
         <select className="input" style={{ width: "auto" }} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option>{["issued", "redeemed", "void"].map((x) => <option key={x}>{x}</option>)}</select>
         <span className="muted small">{d?.total ?? 0} tickets</span>

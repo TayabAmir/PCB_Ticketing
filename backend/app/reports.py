@@ -76,8 +76,14 @@ def timeline(start: Optional[datetime] = None, end: Optional[datetime] = None,
             for d, b, t, r in db.execute(q).all()]
 
 
+def _event_bookings(event_id: str):
+    """Booking ids that hold tickets for this match."""
+    return (select(BookingItem.booking_id).join(TicketCategory, TicketCategory.id == BookingItem.inventory_id)
+            .join(EventDay, EventDay.id == TicketCategory.event_day_id).where(EventDay.event_id == event_id))
+
+
 @router.get("/bookings")
-def bookings(status: Optional[BookingStatus] = None, email: Optional[str] = None,
+def bookings(status: Optional[BookingStatus] = None, email: Optional[str] = None, event_id: Optional[str] = None,
              limit: int = 50, offset: int = 0, db: Session = Depends(get_db), a: User = Depends(admin)):
     limit, offset = _page(limit, offset)
     q = select(Booking, User.email).join(User, User.id == Booking.user_id)
@@ -85,6 +91,8 @@ def bookings(status: Optional[BookingStatus] = None, email: Optional[str] = None
         q = q.where(Booking.status == status)
     if email:
         q = q.where(User.email.ilike(f"%{email}%"))
+    if event_id:
+        q = q.where(Booking.id.in_(_event_bookings(event_id)))
     total = db.scalar(select(func.count()).select_from(q.subquery()))
     rows = db.execute(q.order_by(Booking.created_at.desc()).limit(limit).offset(offset)).all()
     return {"total": total, "items": [
@@ -94,15 +102,18 @@ def bookings(status: Optional[BookingStatus] = None, email: Optional[str] = None
 
 
 @router.get("/payments")
-def payments(status: Optional[PaymentStatus] = None, limit: int = 50, offset: int = 0,
+def payments(status: Optional[PaymentStatus] = None, event_id: Optional[str] = None, limit: int = 50, offset: int = 0,
              db: Session = Depends(get_db), a: User = Depends(admin)):
     limit, offset = _page(limit, offset)
     q = select(PaymentTransaction)
+    counts = select(PaymentTransaction.status, func.count()).group_by(PaymentTransaction.status)
+    if event_id:
+        q = q.where(PaymentTransaction.booking_id.in_(_event_bookings(event_id)))
+        counts = counts.where(PaymentTransaction.booking_id.in_(_event_bookings(event_id)))
     if status:
         q = q.where(PaymentTransaction.status == status)
     total = db.scalar(select(func.count()).select_from(q.subquery()))
-    by_status = dict(db.execute(select(PaymentTransaction.status, func.count())
-                                .group_by(PaymentTransaction.status)).all())
+    by_status = dict(db.execute(counts).all())
     rows = db.scalars(q.order_by(PaymentTransaction.created_at.desc()).limit(limit).offset(offset)).all()
     return {"total": total, "by_status": {k.value: v for k, v in by_status.items()},
             "items": [{"id": t.id, "booking_id": t.booking_id, "provider": t.provider, "method": t.method,
@@ -111,12 +122,14 @@ def payments(status: Optional[PaymentStatus] = None, limit: int = 50, offset: in
 
 
 @router.get("/tickets")
-def tickets(booking_id: Optional[str] = None, status: Optional[TicketStatus] = None,
+def tickets(booking_id: Optional[str] = None, status: Optional[TicketStatus] = None, event_id: Optional[str] = None,
             limit: int = 50, offset: int = 0, db: Session = Depends(get_db), a: User = Depends(admin)):
     limit, offset = _page(limit, offset)
     q = select(Ticket)
     if booking_id:
         q = q.where(Ticket.booking_id == booking_id)
+    if event_id:
+        q = q.where(Ticket.event_day_id.in_(select(EventDay.id).where(EventDay.event_id == event_id)))
     if status:
         q = q.where(Ticket.status == status)
     total = db.scalar(select(func.count()).select_from(q.subquery()))
