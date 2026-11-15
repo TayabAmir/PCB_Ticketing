@@ -6,7 +6,9 @@
 
 ## What we are going to do
 
-We will turn our ticketing system into a **demo that PCB can click through**, and a short **pitch kit** to go with it. The goal is to show PCB what we built and find out if they want to work with us. The goal is **not** to launch a real ticket sale.
+We will turn our ticketing system into a **short video of the working system**, plus a one-page summary, to send to PCB. If they are interested and invite us, we then give a **live demo** from the same system. The goal is to find out if PCB wants to work with us. The goal is **not** to launch a real ticket sale.
+
+**Order of work: video first, live demo only if invited.** So we record everything from the laptop, and we do not need public hosting, trust pages or Urdu until PCB shows interest.
 
 ## Why we are doing it this way
 
@@ -41,10 +43,11 @@ We will turn our ticketing system into a **demo that PCB can click through**, an
 1. **Demo mode.** Add a setting that allows simulated payments on a public link, with a banner saying "Demo. Use fake data only".
 2. **Sample data.** Realistic matches with flags (men's and women's), clearly labelled as sample data, plus a one-click reset.
 3. **Payment screen.** A proper screen where the fan picks card, JazzCash or Easypaisa. Several providers can be switched on or off in settings.
-4. **Demo helpers.** A button that pretends a crowd is entering the stadium, and a match whose sale opens in one minute.
-5. **Trust pages.** Terms, privacy, refunds and help.
-6. **Put it online** on the free services, and test the gate scanner on a real phone.
-7. **Pitch kit.** A 10-minute demo script, a short screen recording as a backup, a one-page summary, and our pricing.
+4. **Demo helpers.** A button that starts a sale in one minute (so the countdown can be filmed in one take). A crowd-entering button is optional.
+5. **Trust pages.** Terms, privacy, refunds and help (later, only if PCB is interested).
+6. **Video script and recording.** A 3 to 5 minute screen recording from the laptop, with a phone for the gate scan. The script is in `docs/video-script.md`.
+7. **One-page summary** to send with the video (most of it is in `docs/sale-day-crowd-plan.md`), and our pricing.
+8. **Only if PCB invites us:** put it online on the free services for the live demo, add the trust pages, and consider Urdu.
 
 ## What we will not do yet
 

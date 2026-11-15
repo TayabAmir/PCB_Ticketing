@@ -156,3 +156,15 @@ def test_demo_mode_reset_and_site_flag(client, admin_headers, monkeypatch):
     assert len(evs) == 6 and {e["category"] for e in evs} == {"men", "women"}
     assert any(e["sale_opens_at"] is None for e in evs)  # a match with no sale date yet
     assert client.post("/api/auth/login", json={"email": "fan@example.com", "password": "password123"}).status_code == 200
+
+
+def test_demo_sale_in_a_minute(client, admin_headers, monkeypatch):
+    from app.config import settings
+    assert client.post("/api/admin/demo/sale-in-a-minute", headers=admin_headers).status_code == 404
+    monkeypatch.setattr(settings, "demo_mode", True)
+    client.post("/api/admin/demo/reset", headers=admin_headers)
+    r = client.post("/api/admin/demo/sale-in-a-minute", headers=admin_headers).json()
+    assert "India" in r["name"]
+    ev = next(e for e in client.get("/api/events").json() if e["id"] == r["event_id"])
+    assert ev["sale_opens_at"] is not None
+    assert client.post("/api/admin/demo/sale-in-a-minute", headers=admin_headers).status_code == 200  # other not-open match

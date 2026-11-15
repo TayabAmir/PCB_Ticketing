@@ -17,6 +17,10 @@ export default function Overview() {
     if (!confirm("Delete all sales and matches and reload the sample data?")) return;
     try { await api("/admin/demo/reset", { method: "POST" }); location.reload(); } catch (e) { setErr((e as Error).message); }
   };
+  const [note, setNote] = useState("");
+  const startSale = async () => {
+    try { const r = await api<{ name: string }>("/admin/demo/sale-in-a-minute", { method: "POST" }); setNote(`${r.name} opens for sale in 1 minute. Open the Fixtures page to watch the countdown.`); setErr(""); } catch (e) { setErr((e as Error).message); }
+  };
   const [pending, setPending] = useState(0); const [refunds, setRefunds] = useState(0); const [err, setErr] = useState("");
   useEffect(() => {
     if (!s.eventId) return;
@@ -31,6 +35,8 @@ export default function Overview() {
     <>
       <h1>Overview</h1>
       {demo && <p><button className="btn" onClick={resetDemo}>Reset demo data</button> <span className="muted small">Demo mode only. Clears all sales and reloads the sample matches.</span></p>}
+      {demo && <p><button className="btn" onClick={startSale}>Start sale in 1 minute</button> <span className="muted small">Demo mode only. For recording the live countdown.</span></p>}
+      {note && <div className="alert ok">{note}</div>}
       <ErrorNote e={err} />
       <EventDayPicker s={s} withDay={false} />
       <div className="kpis">

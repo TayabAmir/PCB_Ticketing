@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException
@@ -358,6 +358,23 @@ def demo_reset(db: Session = Depends(get_db), a: User = Depends(admin)):
     seed.load_sample(db)
     db.commit()
     return {"status": "reset"}
+
+
+@router.post("/admin/demo/sale-in-a-minute")
+def demo_sale_in_a_minute(db: Session = Depends(get_db), a: User = Depends(admin)):
+    """Demo only: make the next not-yet-open match open for sale 60 seconds from now (for the live countdown)."""
+    if not settings.demo_mode:
+        raise HTTPException(404, "Not found")
+    now_ = datetime.now(timezone.utc)
+    evs = db.scalars(select(Event).where(Event.published.is_(True))).all()
+    ev = next((e for e in evs if e.sale_opens_at and e.sale_opens_at > now_ and "India" in e.name), None) \
+        or next((e for e in evs if e.sale_opens_at is None or e.sale_opens_at > now_), None)
+    if not ev:
+        raise HTTPException(409, "Every match is already on sale. Reset the demo data first.")
+    ev.sale_opens_at = now_ + timedelta(seconds=60)
+    services.audit(db, a.id, "demo.sale_in_a_minute", ev.id)
+    db.commit()
+    return {"event_id": ev.id, "name": ev.name, "opens_at": ev.sale_opens_at}
 
 
 @router.get("/events", dependencies=[by_ip("public", "rate_public_per_min")])
