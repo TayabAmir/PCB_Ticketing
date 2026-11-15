@@ -3,6 +3,7 @@ import tempfile
 
 _f = os.path.join(tempfile.mkdtemp(), "test.db")
 os.environ["ENV"] = "dev"
+os.environ["DEMO_MODE"] = "false"
 os.environ["OFFLINE_MANIFEST_ENABLED"] = "true"
 os.environ["EMAIL_BACKEND"] = "memory"
 os.environ["RATE_LIMIT_BACKEND"] = "memory"
