@@ -17,7 +17,7 @@ export default async function Match({ params }: { params: Promise<{ id: string }
       <div className="pagehead"><div className="container">
         <div className="eyebrow">{event.venue.toUpperCase()}, {event.city.toUpperCase()}</div>
         <h1><Matchup category={event.category} home={event.home_team} away={event.away_team} title={event.name} size={30} /></h1>
-        <div className="muted" style={{ marginTop: 6 }}>{[event.match_number ? ordinal(event.match_number) : "", formatLabel(event.match_format)].filter(Boolean).join(" ")}{event.series ? ` · ${event.series}` : ""} · choose your stand</div>
+        <div style={{ marginTop: 6, color: "rgba(255,255,255,.85)" }}>{[event.match_number ? ordinal(event.match_number) : "", formatLabel(event.match_format)].filter(Boolean).join(" ")}{event.series ? ` · ${event.series}` : ""} · choose your stand</div>
       </div></div>
       <Purchase event={event} site={site} />
     </main>

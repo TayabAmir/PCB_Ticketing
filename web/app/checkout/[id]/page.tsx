@@ -89,7 +89,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
                         <div style={{ flex: 1 }}><label className="small muted" htmlFor="ce">Expiry</label><input id="ce" className="input" placeholder="MM / YY" value={card.exp} onChange={(e) => setCard({ ...card, exp: e.target.value })} /></div>
                         <div style={{ flex: 1 }}><label className="small muted" htmlFor="cv">Security code</label><input id="cv" className="input" inputMode="numeric" placeholder="123" value={card.cvv} onChange={(e) => setCard({ ...card, cvv: e.target.value })} /></div>
                       </div></div>}
-                    {method === m.code && m.field === "qr" && <div className="pm-body small muted">You'll see a QR code on the next page. Scan it with your bank or wallet app.</div>}
+                    {method === m.code && m.field === "qr" && <div className="pm-body small muted">You'll approve this payment from your bank or wallet app on the next page.</div>}
                   </div>
                 ))}
               </div>

@@ -34,8 +34,8 @@ export default function Overview() {
   return (
     <>
       <h1>Overview</h1>
-      {demo && <p><button className="btn" onClick={resetDemo}>Reset demo data</button> <span className="muted small">Demo mode only. Clears all sales and reloads the sample matches.</span></p>}
-      {demo && <p><button className="btn" onClick={startSale}>Start sale in 1 minute</button> <span className="muted small">Demo mode only. For recording the live countdown.</span></p>}
+      {demo && <p><button className="btn btn-outline" onClick={resetDemo}>Reset demo data</button> <span className="muted small">Demo mode only. Clears all sales and reloads the sample matches.</span></p>}
+      {demo && <p><button className="btn btn-outline" onClick={startSale}>Start sale in 1 minute</button> <span className="muted small">Demo mode only. For recording the live countdown.</span></p>}
       {note && <div className="alert ok">{note}</div>}
       <ErrorNote e={err} />
       <EventDayPicker s={s} withDay={false} />

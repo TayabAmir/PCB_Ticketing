@@ -13,7 +13,7 @@
 ## Before you record (10 minutes)
 
 1. Start everything: database, Redis, mail, API (`DEMO_MODE=true` is already in `backend/.env`), and the web app.
-2. Admin page: sign in as `admin@example.com`, press **Reset demo data**. This gives clean sample matches.
+2. Admin page: sign in as `admin@example.com`, press **Reset demo data**. This gives clean sample matches. Use the **Pakistan v India** match for the whole video: it is the one with the countdown, it needs a CNIC, and the Gate 10 phone is assigned to it.
 3. Open three browser windows: fan (`fan@example.com`), admin (`admin@example.com`), and the fixtures page.
 4. Phone: open the gate scanner (`/gate`) and sign in as `gate10@example.com`. Test the camera once.
 5. Set the screen to a clear size, close other tabs and notifications, use the same password for all logins (`password123`).
@@ -30,10 +30,10 @@ All logins use the password `password123`.
 | 1 | 0:00 to 0:20 | The fixtures home page with the PCB logo, flags, men's and women's tabs | "This is a ticketing prototype made for PCB. It sells tickets for Gaddafi Stadium, checks them at the gate, and gives PCB staff full control." |
 | 2 | 0:20 to 0:35 | Slides in a few lines of text: sale day failures (2018, 2024, Jan 2025, Apr 2026) | "Sale days have failed before when too many fans arrive at once. This is built to avoid that." |
 | 3 | 0:35 to 1:05 | Admin: **Start sale in 1 minute**, then the fixtures page with the countdown. When it hits zero the card changes to **Buy Tickets** by itself | "The admin sets when sales open. Fans see a countdown, and the page opens by itself at the exact second, with no refresh." |
-| 4 | 1:05 to 2:00 | Fan buys: open the match, pick a stand on the map, choose 2 tickets, enter name and CNIC, reach checkout, choose **JazzCash**, enter a fake number, pay on the test page | "Fans pick their stand on the map. One ticket per CNIC for ID matches. They pay with what they already use: cards, JazzCash, Easypaisa or Raast QR. Seats are held for 10 minutes while they pay." |
+| 4 | 1:05 to 2:00 | Fan buys (India match): pick the **Saeed Anwar** stand on the map (its gate is Gate 10), 1 ticket, enter name and a fake CNIC (for example 35201-1234567-1), reach checkout, choose **JazzCash**, enter a fake number like 0300 1234567, pay on the test page | "Fans pick their stand on the map. One ticket per CNIC for ID matches. They pay with what they already use: cards, JazzCash, Easypaisa or Raast QR. Seats are held for 10 minutes while they pay." |
 | 5 | 2:00 to 2:20 | **My tickets**: the QR ticket on screen, then the PDF download with the buyer's name | "They get a signed QR ticket on screen, by email, and as a PDF. A fake or copied QR does not work." |
 | 6 | 2:20 to 3:00 | Phone, gate scanner: scan the ticket, screen turns **green**. Scan it again, screen turns **red** | "Gate staff scan with any phone. Green means enter. The same ticket a second time is red. One ticket, one entry." |
-| 7 | 3:00 to 3:30 | Admin: overview sales, the live gate dashboard, payments with refund | "PCB staff see sales and entries live, and can refund a payment from one screen." |
+| 7 | 3:00 to 3:30 | Admin: the **Live** page (pick the India match; it shows the entry and the rejected scan), then overview sales, then payments (with the method used), then refunds | "PCB staff see sales and entries live, and handle refund requests from one screen." |
 | 8 | 3:30 to 3:50 | Slide: "1,500 fans for 600 tickets, no oversell, no errors" and a waiting-room picture | "We tested 1,500 buyers fighting for 600 tickets. Nobody got a duplicate seat. For a lakh or more fans, we add a waiting room on Cloudflare, which PCB's websites already use." |
 | 9 | 3:50 to 4:00 | Slide: contact details and "Can we show you a live demo?" | "If this is useful, we would love to show you a live demo and talk about how it fits with what PCB already runs." |
 
@@ -47,6 +47,16 @@ All logins use the password `password123`.
 - **"What about TCS counters?"** They continue to work. This runs alongside them.
 - **"What does it cost?"** Setup fee plus a yearly licence, with an optional fee per ticket. (Fill in your prices before sending anything.)
 - **"Who holds the data?"** PCB owns its data and the system can be hosted where PCB prefers.
+
+---
+
+## Things to know while recording
+
+- **After pressing Start sale in 1 minute**, go straight to the fixtures page. The India card is the first card, so no scrolling is needed.
+- **The first time each page opens** the development server may take a few seconds to compile. Open every page once during the practice run so the real take is fast.
+- **The QR image** appears about a second after the ticket page opens. Wait for it before talking about it.
+- **Gate phone:** the scanner needs the camera. Show the ticket QR on the laptop and scan it with the phone.
+- If a scene goes wrong, press **Reset demo data** and redo from scene 3.
 
 ---
 

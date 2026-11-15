@@ -49,7 +49,7 @@ def reset_data(db):
 
 
 def load_sample(db):
-    """Create the venue, gates, sample matches and demo logins. Returns the first Test match."""
+    """Create the venue, gates, sample matches and demo logins. Returns the India match (the demo showpiece; Gate 10 staff are assigned to it)."""
     v = Venue(name="Gaddafi Stadium", city="Lahore")
     db.add(v)
     db.flush()
@@ -77,9 +77,9 @@ def load_sample(db):
         return ev
 
     # Sample fixtures in different states so every screen can be shown (on sale, not open yet, no sale date, women's)
-    test = match("Pakistan v England · 1st Test", 30, 3, True, "pk", "gb-eng", "test", 1, series="England tour of Pakistan")
+    match("Pakistan v England · 1st Test", 30, 3, True, "pk", "gb-eng", "test", 1, series="England tour of Pakistan")
     match("Pakistan v Australia · T20I", 45, 1, False, "pk", "au", "t20i", series="Australia tour of Pakistan")
-    match("Pakistan v India · T20I", 60, 1, True, "pk", "in", "t20i", opens_days=14, series="Asia Cup")
+    india = match("Pakistan v India · T20I", 10, 1, True, "pk", "in", "t20i", opens_days=3, series="Asia Cup")
     match("Pakistan v South Africa · 2nd ODI", 20, 1, True, "pk", "za", "odi", 2, series="South Africa tour of Pakistan")
     match("Pakistan Women v New Zealand Women · T20I", 25, 1, False, "pk", "nz", "t20i", category="women", series="New Zealand Women tour")
     match("Pakistan v Sri Lanka · 3rd ODI", 90, 1, True, "pk", "lk", "odi", 3, opens_days=None)  # sale date not set yet
@@ -88,8 +88,8 @@ def load_sample(db):
     op = user(db, "gate10@example.com", Role.gate_operator, "Gate 10 Operator")
     user(db, "fan@example.com", Role.customer, "Muhammad Ahmed Khan")
     db.flush()
-    db.add(GateAssignment(user_id=op.id, gate_id=gates[10].id, event_day_id=test.days[0].id))
-    return test
+    db.add(GateAssignment(user_id=op.id, gate_id=gates[10].id, event_day_id=india.days[0].id))
+    return india
 
 
 def main():

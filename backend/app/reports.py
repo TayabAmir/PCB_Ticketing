@@ -105,7 +105,7 @@ def payments(status: Optional[PaymentStatus] = None, limit: int = 50, offset: in
                                 .group_by(PaymentTransaction.status)).all())
     rows = db.scalars(q.order_by(PaymentTransaction.created_at.desc()).limit(limit).offset(offset)).all()
     return {"total": total, "by_status": {k.value: v for k, v in by_status.items()},
-            "items": [{"id": t.id, "booking_id": t.booking_id, "provider": t.provider,
+            "items": [{"id": t.id, "booking_id": t.booking_id, "provider": t.provider, "method": t.method,
                        "provider_ref": t.provider_ref, "amount_pkr": t.amount_pkr,
                        "status": t.status.value, "created_at": t.created_at} for t in rows]}
 
