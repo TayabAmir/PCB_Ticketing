@@ -1,3 +1,4 @@
+from typing import Optional
 from fastapi import HTTPException
 from sqlalchemy import select
 from sqlalchemy.exc import IntegrityError
@@ -12,7 +13,7 @@ from .providers import WebhookEventData, get_provider
 from sqlalchemy import update
 
 
-def start_payment(db: Session, booking: Booking) -> PaymentTransaction:
+def start_payment(db: Session, booking: Booking, method: Optional[str] = None) -> PaymentTransaction:
     if booking.status != BookingStatus.pending:
         raise HTTPException(409, "Booking is not payable")
     # Reuse an open attempt (idempotent pay button)
@@ -20,11 +21,15 @@ def start_payment(db: Session, booking: Booking) -> PaymentTransaction:
         PaymentTransaction.booking_id == booking.id,
         PaymentTransaction.status == PaymentStatus.initiated))
     if open_tx:
-        return open_tx
+        if method and open_tx.method != method:  # fan went back and picked another method: open a fresh attempt
+            open_tx.status = PaymentStatus.failed
+            db.flush()
+        else:
+            return open_tx
     p = get_provider()
-    co = p.create_checkout(booking.id, booking.total_pkr)
+    co = p.create_checkout(booking.id, booking.total_pkr, method)
     tx = PaymentTransaction(booking_id=booking.id, provider=p.name, provider_ref=co.provider_ref,
-                            amount_pkr=booking.total_pkr)
+                            amount_pkr=booking.total_pkr, method=method)
     db.add(tx)
     db.commit()
     tx.checkout_url = co.checkout_url  # transient, for the response

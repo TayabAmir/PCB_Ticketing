@@ -167,6 +167,7 @@ class PaymentTransaction(Base):
     provider: Mapped[str] = mapped_column(String)
     provider_ref: Mapped[str] = mapped_column(String, unique=True)
     amount_pkr: Mapped[int] = mapped_column(Integer)
+    method: Mapped[Optional[str]] = mapped_column(String)  # card | jazzcash | easypaisa | raast
     status: Mapped[PaymentStatus] = mapped_column(Enum(PaymentStatus), default=PaymentStatus.initiated)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
 

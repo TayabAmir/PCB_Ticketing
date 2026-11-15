@@ -422,7 +422,22 @@ def get_booking(booking_id: str, db: Session = Depends(get_db), u: User = Depend
     b = db.get(Booking, booking_id)
     if not b or b.user_id != u.id:
         raise HTTPException(404, "Booking not found")
-    return _booking_out(b)
+    out = _booking_out(b)
+    # order summary for the payment screen: what and where each line is
+    rows = db.execute(select(TicketCategory, EventDay, Event, Enclosure)
+                      .join(EventDay, EventDay.id == TicketCategory.event_day_id)
+                      .join(Event, Event.id == EventDay.event_id)
+                      .join(Enclosure, Enclosure.id == TicketCategory.enclosure_id)
+                      .where(TicketCategory.id.in_([i.inventory_id for i in b.items]))).all()
+    info = {t.id: (t, d, e, enc) for t, d, e, enc in rows}
+    for it in out["items"]:
+        t, d, e, enc = info[it["inventory_id"]]
+        it["enclosure"] = enc.name
+    if rows:
+        _, d, e, _ = rows[0]
+        out["event"] = {"name": e.name, "home_team": e.home_team, "away_team": e.away_team, "category": e.category,
+                        "starts_at": d.starts_at, "venue": db.get(Venue, e.venue_id).name}
+    return out
 
 
 # ---------- bookings ----------

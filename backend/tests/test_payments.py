@@ -98,3 +98,29 @@ def test_refund_flow_returns_inventory(client, customer_headers, admin_headers, 
 def test_cannot_refund_unpaid_booking(client, customer_headers, match):
     bid, _ = start(client, customer_headers, match)
     assert client.post(f"/api/bookings/{bid}/refund-request", headers=customer_headers).status_code == 409
+
+
+def test_payment_methods_listed_and_switchable(client, monkeypatch):
+    assert [m["code"] for m in client.get("/api/payment-methods").json()] == ["card", "jazzcash", "easypaisa", "raast"]
+    monkeypatch.setattr(settings, "payment_methods", "jazzcash,card,bogus")
+    assert [m["code"] for m in client.get("/api/payment-methods").json()] == ["jazzcash", "card"]
+
+
+def test_pay_with_method_and_switch(client, customer_headers, match, monkeypatch):
+    bid = book(client, customer_headers, match["inv"], 2).json()["id"]
+    a = client.post(f"/api/bookings/{bid}/pay", headers=customer_headers, json={"method": "jazzcash"}).json()
+    assert a["method"] == "jazzcash" and a["checkout_url"].endswith("?m=jazzcash")
+    same = client.post(f"/api/bookings/{bid}/pay", headers=customer_headers, json={"method": "jazzcash"}).json()
+    assert same["provider_ref"] == a["provider_ref"]  # double click reuses the attempt
+    b = client.post(f"/api/bookings/{bid}/pay", headers=customer_headers, json={"method": "card"}).json()
+    assert b["provider_ref"] != a["provider_ref"] and b["method"] == "card"
+    assert client.post(f"/api/bookings/{bid}/pay", headers=customer_headers, json={"method": "bitcoin"}).status_code == 422
+    # money paid on the replaced attempt must still confirm the booking (the fan was charged)
+    assert post_event(client, event_id="old", provider_ref=a["provider_ref"], status="paid", amount_pkr=10000).json()["outcome"] == "confirmed"
+    assert post_event(client, event_id="new", provider_ref=b["provider_ref"], status="paid", amount_pkr=10000).json()["outcome"] != "confirmed"  # second payment is not double-booked
+
+
+def test_booking_detail_has_order_summary(client, customer_headers, match):
+    bid = book(client, customer_headers, match["inv"], 2).json()["id"]
+    d = client.get(f"/api/bookings/{bid}", headers=customer_headers).json()
+    assert d["event"]["venue"] == "Gaddafi Stadium" and d["items"][0]["enclosure"]

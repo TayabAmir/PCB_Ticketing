@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     reservation_ttl_minutes: int = 10
     max_tickets_per_booking: int = 6
     payment_provider: str = "mock"  # mock | safepay
+    payment_methods: str = "card,jazzcash,easypaisa,raast"  # enabled methods, in display order; remove one to switch it off
     demo_mode: bool = False  # public prototype: simulated payments allowed, banner shown, sample data can be reset. Never use with real customers
     webhook_secret: str = "dev-webhook-secret-dev-webhook-secret"
     public_base_url: str = "http://localhost:3000"  # where the mock checkout page lives (web app)

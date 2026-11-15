@@ -1,4 +1,7 @@
+from typing import Optional
+
 from fastapi import APIRouter, Depends, HTTPException, Request
+from pydantic import BaseModel
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
@@ -12,20 +15,33 @@ import uuid
 from ..models import PaymentTransaction
 from ..security import current_user, require_roles
 from . import service
-from .providers import InvalidSignature, WebhookEventData, get_provider
+from .providers import InvalidSignature, WebhookEventData, enabled_methods, get_provider
 
 router = APIRouter()
 admin = require_roles(Role.pcb_admin, Role.sysadmin)
 
 
+@router.get("/payment-methods", dependencies=[by_ip("public", "rate_public_per_min")])
+def payment_methods():
+    """Payment methods the fan can choose from (set by PAYMENT_METHODS)."""
+    return enabled_methods()
+
+
+class PayIn(BaseModel):
+    method: Optional[str] = None
+
+
 @router.post("/bookings/{booking_id}/pay")
-def pay(booking_id: str, db: Session = Depends(get_db), u: User = Depends(current_user)):
+def pay(booking_id: str, body: Optional[PayIn] = None, db: Session = Depends(get_db), u: User = Depends(current_user)):
     check(f"pay:{u.id}", settings.rate_booking_per_min)
     b = db.get(Booking, booking_id)
     if not b or b.user_id != u.id:
         raise HTTPException(404, "Booking not found")
-    tx = service.start_payment(db, b)
-    return {"payment_id": tx.id, "provider": tx.provider, "provider_ref": tx.provider_ref,
+    method = body.method if body else None
+    if method and method not in {m["code"] for m in enabled_methods()}:
+        raise HTTPException(422, "That payment method is not available")
+    tx = service.start_payment(db, b, method)
+    return {"payment_id": tx.id, "provider": tx.provider, "method": tx.method, "provider_ref": tx.provider_ref,
             "checkout_url": getattr(tx, "checkout_url", None)}
 
 

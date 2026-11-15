@@ -26,7 +26,7 @@ class WebhookEventData:
 class PaymentProvider(Protocol):
     name: str
 
-    def create_checkout(self, booking_id: str, amount_pkr: int) -> Checkout: ...
+    def create_checkout(self, booking_id: str, amount_pkr: int, method: Optional[str] = None) -> Checkout: ...
     def verify_webhook(self, body: bytes, headers: dict) -> WebhookEventData: ...
     def refund(self, provider_ref: str, amount_pkr: int) -> bool: ...
 
@@ -43,9 +43,10 @@ class MockProvider:
     """Local/dev provider. Webhook = JSON body signed with HMAC-SHA256 in X-Signature."""
     name = "mock"
 
-    def create_checkout(self, booking_id, amount_pkr):
+    def create_checkout(self, booking_id, amount_pkr, method=None):
         ref = f"mock_{uuid.uuid4().hex}"
-        return Checkout(ref, f"{settings.public_base_url}/mock-checkout/{ref}")
+        q = f"?m={method}" if method else ""
+        return Checkout(ref, f"{settings.public_base_url}/mock-checkout/{ref}{q}")
 
     def verify_webhook(self, body, headers):
         sig = headers.get("x-signature", "")
@@ -63,7 +64,7 @@ class SafepayProvider:
     Signature scheme, payload fields and endpoints below are NOT yet verified."""
     name = "safepay"
 
-    def create_checkout(self, booking_id, amount_pkr):
+    def create_checkout(self, booking_id, amount_pkr, method=None):
         raise NotImplementedError("Safepay checkout not implemented; needs sandbox credentials")
 
     def verify_webhook(self, body, headers):
@@ -71,6 +72,20 @@ class SafepayProvider:
 
     def refund(self, provider_ref, amount_pkr):
         raise NotImplementedError("Safepay refunds not implemented")
+
+
+# What the fan sees. Which ones are on is the PAYMENT_METHODS setting; which gateway handles them is the provider.
+METHODS = {
+    "card": {"label": "Debit or credit card", "hint": "Visa, Mastercard, PayPak", "field": "card"},
+    "jazzcash": {"label": "JazzCash", "hint": "Pay from your JazzCash wallet", "field": "mobile"},
+    "easypaisa": {"label": "Easypaisa", "hint": "Pay from your Easypaisa wallet", "field": "mobile"},
+    "raast": {"label": "Raast QR", "hint": "Scan with any bank or wallet app", "field": "qr"},
+}
+
+
+def enabled_methods() -> list:
+    codes = [c.strip() for c in settings.payment_methods.split(",") if c.strip() in METHODS]
+    return [{"code": c, **METHODS[c]} for c in codes]
 
 
 def get_provider() -> PaymentProvider:
