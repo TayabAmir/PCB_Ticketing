@@ -202,3 +202,5 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
   .fx-team .nm{font-size:20px}.fx-team .flag{width:34px;height:26px}
   .fx-bottom{grid-template-columns:1fr}.fx-info,.fx-btn{grid-column:1}.fx-btn{justify-self:stretch;text-align:center}
 }
+
+.demo-banner{background:#fff4cc;color:#6b4e00;border-bottom:1px solid #e8d48a;text-align:center;font-size:13px;font-weight:600;padding:7px 16px}

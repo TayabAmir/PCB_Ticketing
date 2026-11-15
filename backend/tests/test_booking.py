@@ -142,3 +142,17 @@ def test_site_info_and_event_venue(client, match):
     assert s["venue"] == "Gaddafi Stadium" and s["reservation_minutes"] == 10 and s["max_tickets_per_booking"] == 6
     ev = client.get("/api/events").json()[0]
     assert ev["venue"] == "Gaddafi Stadium" and ev["city"] == "Lahore"
+
+
+def test_demo_mode_reset_and_site_flag(client, admin_headers, monkeypatch):
+    from app.config import settings
+    assert client.get("/api/site").json()["demo_mode"] is False
+    assert client.post("/api/admin/demo/reset", headers=admin_headers).status_code == 404  # off outside demo mode
+    monkeypatch.setattr(settings, "demo_mode", True)
+    assert client.get("/api/site").json()["demo_mode"] is True
+    r = client.post("/api/admin/demo/reset", headers=admin_headers)
+    assert r.status_code == 200
+    evs = client.get("/api/events").json()
+    assert len(evs) == 6 and {e["category"] for e in evs} == {"men", "women"}
+    assert any(e["sale_opens_at"] is None for e in evs)  # a match with no sale date yet
+    assert client.post("/api/auth/login", json={"email": "fan@example.com", "password": "password123"}).status_code == 200

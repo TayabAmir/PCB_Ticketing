@@ -1,6 +1,6 @@
 export type Role = "customer" | "pcb_admin" | "gate_operator" | "sysadmin";
 export interface Me { id: string; email: string; full_name: string; role: Role }
-export interface SiteInfo { server_time?: string; org_name: string; site_name: string; venue: string | null; city: string | null; reservation_minutes: number; max_tickets_per_booking: number }
+export interface SiteInfo { server_time?: string; org_name: string; site_name: string; venue: string | null; city: string | null; reservation_minutes: number; max_tickets_per_booking: number; demo_mode?: boolean }
 export interface EventSummary { id: string; name: string; venue: string; city: string; category: string; home_team: string | null; away_team: string | null; match_format: string | null; match_number: number | null; series: string | null; venue_id: string; requires_cnic: boolean; sale_opens_at: string | null; sale_closes_at: string | null; days: { id: string; starts_at: string }[] }
 export interface EventDetail { id: string; name: string; category: string; home_team: string | null; away_team: string | null; match_format: string | null; match_number: number | null; series: string | null; venue: string; city: string; requires_cnic: boolean; sale_opens_at: string | null; sale_closes_at: string | null; days: { id: string; starts_at: string }[] }
 export interface Availability { inventory_id: string; enclosure_id: string; category: string; stand_code: string; stand_name: string; stand_category: string; gate_number: number | null; price_pkr: number; capacity: number; available: number }

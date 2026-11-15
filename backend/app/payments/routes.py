@@ -85,9 +85,9 @@ def decide(refund_id: str, approve: bool, db: Session = Depends(get_db), a: User
 
 @router.post("/dev/mock-pay/{provider_ref}")
 def mock_pay(provider_ref: str, status: str = "paid", db: Session = Depends(get_db)):
-    """Stand-in for the provider's hosted checkout page. Only exists with the mock provider outside production;
+    """Stand-in for the provider's hosted checkout page. Only exists with the mock provider outside production, or in demo mode;
     it feeds the same event handler the signed webhook uses."""
-    if settings.env == "production" or settings.payment_provider != "mock":
+    if (settings.env == "production" and not settings.demo_mode) or settings.payment_provider != "mock":
         raise HTTPException(404, "Not found")
     if status not in ("paid", "failed"):
         raise HTTPException(422, "status must be paid or failed")

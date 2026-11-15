@@ -23,6 +23,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
     <html lang="en">
       <body>
         <AuthProvider>
+          {site?.demo_mode && <div className="demo-banner" role="note">Demo. Sample matches and fake payments only. Do not enter real personal or card details.</div>}
           <Header />
           {children}
           <footer className="footer"><div className="container">{site?.org_name ?? "Pakistan Cricket Board"} digital ticketing.{place ? ` ${place}.` : ""}</div></footer>

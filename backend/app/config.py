@@ -13,6 +13,7 @@ class Settings(BaseSettings):
     reservation_ttl_minutes: int = 10
     max_tickets_per_booking: int = 6
     payment_provider: str = "mock"  # mock | safepay
+    demo_mode: bool = False  # public prototype: simulated payments allowed, banner shown, sample data can be reset. Never use with real customers
     webhook_secret: str = "dev-webhook-secret-dev-webhook-secret"
     public_base_url: str = "http://localhost:3000"  # where the mock checkout page lives (web app)
     env: str = "production"  # production | dev. Defaults to production so default secrets are refused unless ENV=dev is set explicitly
@@ -54,8 +55,8 @@ def validate_for_production(s: Settings):
     bad = [k for k, v in _INSECURE.items() if getattr(s, k) == v or len(getattr(s, k)) < 32]
     if bad:
         raise RuntimeError(f"Insecure/default secrets in production (need >=32 chars): {', '.join(bad)}")
-    if s.payment_provider == "mock":
-        raise RuntimeError("PAYMENT_PROVIDER=mock is not allowed in production")
+    if s.payment_provider == "mock" and not s.demo_mode:
+        raise RuntimeError("PAYMENT_PROVIDER=mock is not allowed in production (set DEMO_MODE=true for a public demo)")
     if s.rate_limit_backend != "redis":
         raise RuntimeError("RATE_LIMIT_BACKEND must be redis in production")
 

@@ -1,11 +1,13 @@
-"""Dev/demo seed: Gaddafi Stadium (17 stands, 16 gates), staff accounts, two demo matches.
-Capacities and prices are PLACEHOLDERS until PCB supplies the real figures.
-Run:  python -m app.seed   (idempotent)"""
+"""Dev/demo seed: Gaddafi Stadium (17 stands, 16 gates), staff accounts, sample matches.
+Capacities, prices and matches are SAMPLE DATA until PCB supplies the real figures.
+Run:  python -m app.seed           (idempotent)
+      python -m app.seed --reset   (wipe sales and matches, then load fresh sample data; demo use)"""
+import sys
 from datetime import datetime, timedelta, timezone
 
-from sqlalchemy import select
+from sqlalchemy import bindparam, select, text
 
-from .db import SessionLocal
+from .db import Base, SessionLocal
 from .models import (Enclosure, Event, EventDay, Gate, GateAssignment, Role, TicketCategory,
                      User, Venue)
 from .security import hash_password
@@ -34,43 +36,71 @@ def user(db, email, role, name):
     return u
 
 
+DEMO_USERS = ("admin@example.com", "gate10@example.com", "fan@example.com")
+
+
+def reset_data(db):
+    """Remove all sales, matches and venues but keep the three demo logins, so signed-in sessions stay valid."""
+    for t in reversed(Base.metadata.sorted_tables):
+        if t.name != "users":
+            db.execute(t.delete())
+    db.execute(text("DELETE FROM users WHERE email NOT IN :keep").bindparams(bindparam("keep", expanding=True)),
+               {"keep": list(DEMO_USERS)})
+
+
+def load_sample(db):
+    """Create the venue, gates, sample matches and demo logins. Returns the first Test match."""
+    v = Venue(name="Gaddafi Stadium", city="Lahore")
+    db.add(v)
+    db.flush()
+    encs = {}
+    for code, name, cat, gate, cap, _ in STANDS:
+        e = Enclosure(venue_id=v.id, name=name, code=code, category=cat, gate_number=gate, capacity=cap)
+        db.add(e)
+        encs[code] = e
+    gates = {n: Gate(venue_id=v.id, name=f"Gate {n}", number=n) for n in range(1, 17)}
+    db.add_all(gates.values())
+    db.flush()
+    now = datetime.now(timezone.utc).replace(hour=10, minute=0, second=0, microsecond=0)
+
+    def match(name, start_days, n_days, id_match, home, away, fmt, number=None, category="men", opens_days=-1, series=None):
+        ev = Event(venue_id=v.id, name=name, published=True, requires_cnic=id_match,
+                   sale_opens_at=None if opens_days is None else now + timedelta(days=opens_days),
+                   home_team=home, away_team=away, match_format=fmt, match_number=number, category=category, series=series)
+        ev.days = [EventDay(starts_at=now + timedelta(days=start_days + i)) for i in range(n_days)]
+        db.add(ev)
+        db.flush()
+        for d in ev.days:
+            for code, _, _, _, cap, price in STANDS:
+                db.add(TicketCategory(event_day_id=d.id, enclosure_id=encs[code].id,
+                                      category_name=CAT_NAME[encs[code].category], price_pkr=price, capacity=cap))
+        return ev
+
+    # Sample fixtures in different states so every screen can be shown (on sale, not open yet, no sale date, women's)
+    test = match("Pakistan v England · 1st Test", 30, 3, True, "pk", "gb-eng", "test", 1, series="England tour of Pakistan")
+    match("Pakistan v Australia · T20I", 45, 1, False, "pk", "au", "t20i", series="Australia tour of Pakistan")
+    match("Pakistan v India · T20I", 60, 1, True, "pk", "in", "t20i", opens_days=14, series="Asia Cup")
+    match("Pakistan v South Africa · 2nd ODI", 20, 1, True, "pk", "za", "odi", 2, series="South Africa tour of Pakistan")
+    match("Pakistan Women v New Zealand Women · T20I", 25, 1, False, "pk", "nz", "t20i", category="women", series="New Zealand Women tour")
+    match("Pakistan v Sri Lanka · 3rd ODI", 90, 1, True, "pk", "lk", "odi", 3, opens_days=None)  # sale date not set yet
+    db.flush()
+    user(db, "admin@example.com", Role.pcb_admin, "PCB Admin")
+    op = user(db, "gate10@example.com", Role.gate_operator, "Gate 10 Operator")
+    user(db, "fan@example.com", Role.customer, "Muhammad Ahmed Khan")
+    db.flush()
+    db.add(GateAssignment(user_id=op.id, gate_id=gates[10].id, event_day_id=test.days[0].id))
+    return test
+
+
 def main():
+    reset = "--reset" in sys.argv
     with SessionLocal() as db:
-        if db.scalar(select(Venue).where(Venue.name == "Gaddafi Stadium")):
+        if reset:
+            reset_data(db)
+        elif db.scalar(select(Venue).where(Venue.name == "Gaddafi Stadium")):
             print("Already seeded")
             return
-        v = Venue(name="Gaddafi Stadium", city="Lahore")
-        db.add(v)
-        db.flush()
-        encs = {}
-        for code, name, cat, gate, cap, _ in STANDS:
-            e = Enclosure(venue_id=v.id, name=name, code=code, category=cat, gate_number=gate, capacity=cap)
-            db.add(e)
-            encs[code] = e
-        gates = {n: Gate(venue_id=v.id, name=f"Gate {n}", number=n) for n in range(1, 17)}
-        db.add_all(gates.values())
-        db.flush()
-        now = datetime.now(timezone.utc).replace(hour=10, minute=0, second=0, microsecond=0)
-        def match(name, start_days, n_days, id_match, away, fmt, number=None):
-            ev = Event(venue_id=v.id, name=name, published=True, requires_cnic=id_match,
-                       sale_opens_at=now - timedelta(days=1),
-                       home_team="pk", away_team=away, match_format=fmt, match_number=number)
-            ev.days = [EventDay(starts_at=now + timedelta(days=start_days + i)) for i in range(n_days)]
-            db.add(ev)
-            db.flush()
-            for d in ev.days:
-                for code, _, _, _, cap, price in STANDS:
-                    db.add(TicketCategory(event_day_id=d.id, enclosure_id=encs[code].id,
-                                          category_name=CAT_NAME[encs[code].category], price_pkr=price, capacity=cap))
-            return ev
-        test = match("Pakistan v England · 1st Test", 30, 3, True, "gb-eng", "test", 1)
-        match("Pakistan v Australia · T20I", 45, 1, False, "au", "t20i")
-        db.flush()
-        user(db, "admin@example.com", Role.pcb_admin, "PCB Admin")
-        op = user(db, "gate10@example.com", Role.gate_operator, "Gate 10 Operator")
-        user(db, "fan@example.com", Role.customer, "Muhammad Ahmed Khan")
-        db.flush()
-        db.add(GateAssignment(user_id=op.id, gate_id=gates[10].id, event_day_id=test.days[0].id))
+        load_sample(db)
         db.commit()
         print("Seeded. Logins (password %s): admin@example.com, gate10@example.com, fan@example.com" % PASSWORD)
 

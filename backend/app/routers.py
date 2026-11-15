@@ -345,7 +345,20 @@ def site_info(db: Session = Depends(get_db)):
     return {"server_time": datetime.now(timezone.utc), "org_name": settings.org_name, "site_name": settings.site_name,
             "venue": v.name if v else None, "city": v.city if v else None,
             "reservation_minutes": settings.reservation_ttl_minutes,
-            "max_tickets_per_booking": settings.max_tickets_per_booking}
+            "max_tickets_per_booking": settings.max_tickets_per_booking, "demo_mode": settings.demo_mode}
+
+
+@router.post("/admin/demo/reset")
+def demo_reset(db: Session = Depends(get_db), a: User = Depends(admin)):
+    """Demo only: wipe all sales and matches and reload the sample data."""
+    if not settings.demo_mode:
+        raise HTTPException(404, "Not found")
+    from . import seed
+    seed.reset_data(db)
+    seed.load_sample(db)
+    db.commit()
+    return {"status": "reset"}
+
 
 @router.get("/events", dependencies=[by_ip("public", "rate_public_per_min")])
 def list_events(db: Session = Depends(get_db)):

@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import type { SiteInfo } from "@/lib/types";
 import { pkr } from "@/lib/format";
 import { Card, ErrorNote, EventDayPicker, Kpi, useAdminEvents } from "@/components/admin";
 
@@ -10,6 +11,12 @@ interface Line { date: string; tickets: number; revenue_pkr: number }
 export default function Overview() {
   const s = useAdminEvents();
   const [sales, setSales] = useState<Sales | null>(null); const [line, setLine] = useState<Line[]>([]);
+  const [demo, setDemo] = useState(false);
+  useEffect(() => { api<SiteInfo>("/site").then((x) => setDemo(!!x.demo_mode)).catch(() => {}); }, []);
+  const resetDemo = async () => {
+    if (!confirm("Delete all sales and matches and reload the sample data?")) return;
+    try { await api("/admin/demo/reset", { method: "POST" }); location.reload(); } catch (e) { setErr((e as Error).message); }
+  };
   const [pending, setPending] = useState(0); const [refunds, setRefunds] = useState(0); const [err, setErr] = useState("");
   useEffect(() => {
     if (!s.eventId) return;
@@ -23,6 +30,7 @@ export default function Overview() {
   return (
     <>
       <h1>Overview</h1>
+      {demo && <p><button className="btn" onClick={resetDemo}>Reset demo data</button> <span className="muted small">Demo mode only. Clears all sales and reloads the sample matches.</span></p>}
       <ErrorNote e={err} />
       <EventDayPicker s={s} withDay={false} />
       <div className="kpis">
