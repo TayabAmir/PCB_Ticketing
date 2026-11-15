@@ -59,7 +59,7 @@ def sales(event_id: Optional[str] = None, db: Session = Depends(get_db), a: User
 
 
 @router.get("/reports/sales-timeline")
-def timeline(start: Optional[datetime] = None, end: Optional[datetime] = None,
+def timeline(start: Optional[datetime] = None, end: Optional[datetime] = None, event_id: Optional[str] = None,
              db: Session = Depends(get_db), a: User = Depends(admin)):
     """Confirmed tickets and revenue per UTC day, by payment-confirmation time."""
     day = func.date(Booking.confirmed_at)
@@ -68,6 +68,9 @@ def timeline(start: Optional[datetime] = None, end: Optional[datetime] = None,
          .join(BookingItem, BookingItem.booking_id == Booking.id)
          .where(Booking.status == BookingStatus.confirmed, Booking.confirmed_at.is_not(None))
          .group_by(day).order_by(day))
+    if event_id:  # only the tickets for this match
+        q = (q.join(TicketCategory, TicketCategory.id == BookingItem.inventory_id)
+             .join(EventDay, EventDay.id == TicketCategory.event_day_id).where(EventDay.event_id == event_id))
     if start:
         q = q.where(Booking.confirmed_at >= start)
     if end:

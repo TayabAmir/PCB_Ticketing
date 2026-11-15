@@ -27,7 +27,7 @@ export default function Overview() {
   const [pending, setPending] = useState(0); const [refunds, setRefunds] = useState(0); const [err, setErr] = useState("");
   useEffect(() => {
     if (!s.eventId) return;
-    Promise.all([api<Sales>(`/admin/reports/sales?event_id=${s.eventId}`), api<Line[]>("/admin/reports/sales-timeline"), api<{ by_status: Record<string, number> }>("/admin/payments?limit=1"), api<{ status: string }[]>("/admin/refunds")])
+    Promise.all([api<Sales>(`/admin/reports/sales?event_id=${s.eventId}`), api<Line[]>(`/admin/reports/sales-timeline?event_id=${s.eventId}`), api<{ by_status: Record<string, number> }>(`/admin/payments?limit=1&event_id=${s.eventId}`), api<{ status: string }[]>(`/admin/refunds?event_id=${s.eventId}`)])
       .then(([a, b, c, d]) => { setSales(a); setLine(b.slice(-14)); setPending(c.by_status.initiated ?? 0); setRefunds(d.filter((r) => r.status === "requested").length); })
       .catch((e) => setErr(e.message));
   }, [s.eventId]);
@@ -50,20 +50,20 @@ export default function Overview() {
         <Kpi label="Refund requests" value={refunds} sub="needs review" />
       </div>
       <div className="row2">
-        <Card title="Tickets confirmed per day (last 14 days, all matches)">
-          {line.length === 0 ? <p className="muted small">No confirmed sales yet.</p> :
+        <Card title="Tickets confirmed per day (last 14 days)">
+          {line.length === 0 ? <p className="muted small">No confirmed sales for this match yet.</p> :
             <div style={{ display: "flex", gap: 6 }}>
-              {line.map((l) => <div key={l.date} style={{ flex: 1, minWidth: 0, textAlign: "center" }} title={`${l.date}: ${l.tickets} tickets, ${pkr(l.revenue_pkr)}`}>
+              {line.map((l, i) => <div key={l.date} style={{ flex: 1, minWidth: 0, textAlign: "center" }} title={`${l.date}: ${l.tickets} tickets, ${pkr(l.revenue_pkr)}`}>
                 <div style={{ height: 130, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
                   <div className="small muted" style={{ fontSize: 11, marginBottom: 2 }}>{l.tickets.toLocaleString()}</div>
                   <div style={{ background: "var(--g700)", height: Math.max(4, (l.tickets / max) * 100), borderRadius: 3 }} />
                 </div>
-                <div className="small muted" style={{ marginTop: 4, fontSize: 11, whiteSpace: "nowrap" }}>{new Date(l.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</div></div>)}
+                <div className="small muted" style={{ marginTop: 4, fontSize: 11, whiteSpace: "nowrap" }}>{i === 0 || l.date.slice(5, 7) !== line[i - 1].date.slice(5, 7) ? new Date(l.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : new Date(l.date).getDate()}</div></div>)}
             </div>}
         </Card>
         <Card title="Fill rate by stand type">
           {byCat.map((c) => { const pct = c.cap ? Math.round((c.sold / c.cap) * 100) : 0; return (
-            <div key={c.name} style={{ marginBottom: 8 }}><div className="small">{c.name} <span style={{ float: "right" }}>{pct}%</span></div><div className="bar"><i style={{ width: `${pct}%` }} /></div></div>); })}
+            <div key={c.name} style={{ marginBottom: 8 }}><div className="small" style={{ display: "flex", justifyContent: "space-between", gap: 8, whiteSpace: "nowrap" }}><span>{c.name}</span><span className="muted">{c.sold.toLocaleString()} of {c.cap.toLocaleString()} · <b style={{ color: "var(--g900)" }}>{pct}%</b></span></div><div className="bar"><i style={{ width: `${pct}%` }} /></div></div>); })}
         </Card>
       </div>
     </>

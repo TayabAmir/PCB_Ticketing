@@ -88,3 +88,17 @@ def test_lists_filter_by_match(client, admin_headers, match, customer_headers):
     assert client.get(f"/api/admin/payments?event_id={ev}", headers=admin_headers).json()["total"] == 1
     assert client.get(f"/api/admin/tickets?event_id={other}", headers=admin_headers).json()["total"] == 0
     assert client.get(f"/api/admin/refunds?event_id={other}", headers=admin_headers).json() == []
+
+
+def test_timeline_filters_by_match(client, admin_headers, match, customer_headers):
+    from .test_booking import book
+    from .test_payments import post_event
+    bid = book(client, customer_headers, match["inv"], 2).json()["id"]
+    pay = client.post(f"/api/bookings/{bid}/pay", headers=customer_headers, json={"method": "card"}).json()
+    post_event(client, event_id="t1", provider_ref=pay["provider_ref"], status="paid", amount_pkr=10000)
+    ev = client.get("/api/admin/events", headers=admin_headers).json()[0]["id"]
+    mine = client.get(f"/api/admin/reports/sales-timeline?event_id={ev}", headers=admin_headers).json()
+    assert sum(d["tickets"] for d in mine) == 2
+    other = client.get("/api/admin/reports/sales-timeline?event_id=00000000-0000-0000-0000-000000000000", headers=admin_headers).json()
+    assert other == []
+    assert sum(d["tickets"] for d in client.get("/api/admin/reports/sales-timeline", headers=admin_headers).json()) == 2
