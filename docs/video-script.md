@@ -13,7 +13,7 @@
 ## Before you record (10 minutes)
 
 1. Start everything: database, Redis, mail, API (`DEMO_MODE=true` is already in `backend/.env`), and the web app.
-2. Admin page: sign in as `admin@example.com`, press **Reset demo data**. This gives clean sample matches. Use the **Pakistan v India** match for the whole video: it is the one with the countdown, it needs a CNIC, and the Gate 10 phone is assigned to it.
+2. Admin page: sign in as `admin@example.com`, press **Reset demo data** (takes about 20 seconds). This loads 8 sample matches with fake customers, thousands of bookings, payments, tickets, gate entries and refund requests, so every screen has data. Use the **Pakistan v India** match for the whole video: it is the one with the countdown, it needs a CNIC, and the Gate 10 phone is assigned to it.
 3. Open three browser windows: fan (`fan@example.com`), admin (`admin@example.com`), and the fixtures page.
 4. Phone: open the gate scanner (`/gate`) and sign in as `gate10@example.com`. Test the camera once.
 5. Set the screen to a clear size, close other tabs and notifications, use the same password for all logins (`password123`).
@@ -33,7 +33,7 @@ All logins use the password `password123`.
 | 4 | 1:05 to 2:00 | Fan buys (India match): pick the **Saeed Anwar** stand on the map (its gate is Gate 10), 1 ticket, enter name and a fake CNIC (for example 35201-1234567-1), reach checkout, choose **JazzCash**, enter a fake number like 0300 1234567, pay on the test page | "Fans pick their stand on the map. One ticket per CNIC for ID matches. They pay with what they already use: cards, JazzCash, Easypaisa or Raast QR. Seats are held for 10 minutes while they pay." |
 | 5 | 2:00 to 2:20 | **My tickets**: the QR ticket on screen, then the PDF download with the buyer's name | "They get a signed QR ticket on screen, by email, and as a PDF. A fake or copied QR does not work." |
 | 6 | 2:20 to 3:00 | Phone, gate scanner: scan the ticket, screen turns **green**. Scan it again, screen turns **red** | "Gate staff scan with any phone. Green means enter. The same ticket a second time is red. One ticket, one entry." |
-| 7 | 3:00 to 3:30 | Admin: the **Live** page (pick the India match; it shows the entry and the rejected scan), then overview sales, then payments (with the method used), then refunds | "PCB staff see sales and entries live, and handle refund requests from one screen." |
+| 7 | 3:00 to 3:30 | Admin: the **Overview** (sales chart and fill rate), then the **Live** page for **Pakistan v Bangladesh** (a match under way: 3,000+ inside, all 16 gates online). Press **Simulate crowd entering** on Overview and show the entry rate move. Then **Payments** (with the method used) and **Refunds** | "PCB staff see sales and entries live, which gates are working, and can approve or reject refund requests from one screen." |
 | 8 | 3:30 to 3:50 | Slide: "1,500 fans for 600 tickets, no oversell, no errors" and a waiting-room picture | "We tested 1,500 buyers fighting for 600 tickets. Nobody got a duplicate seat. For a lakh or more fans, we add a waiting room on Cloudflare, which PCB's websites already use." |
 | 9 | 3:50 to 4:00 | Slide: contact details and "Can we show you a live demo?" | "If this is useful, we would love to show you a live demo and talk about how it fits with what PCB already runs." |
 
@@ -56,6 +56,8 @@ All logins use the password `password123`.
 - **The first time each page opens** the development server may take a few seconds to compile. Open every page once during the practice run so the real take is fast.
 - **The QR image** appears about a second after the ticket page opens. Wait for it before talking about it.
 - **Gate phone:** the scanner needs the camera. Show the ticket QR on the laptop and scan it with the phone.
+- **Right after a reset the Live page shows a busy match.** The entry rate fades after a few minutes, so press **Simulate crowd entering** just before filming scene 7.
+- The sample customers are fake names with `@example.com` emails.
 - If a scene goes wrong, press **Reset demo data** and redo from scene 3.
 
 ---

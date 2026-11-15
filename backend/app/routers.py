@@ -360,6 +360,38 @@ def demo_reset(db: Session = Depends(get_db), a: User = Depends(admin)):
     return {"status": "reset"}
 
 
+@router.post("/admin/demo/crowd-entering")
+def demo_crowd_entering(db: Session = Depends(get_db), a: User = Depends(admin)):
+    """Demo only: let a few hundred more fans through the gates of today's match, so the live page moves."""
+    if not settings.demo_mode:
+        raise HTTPException(404, "Not found")
+    import random
+    from .models import Gate, GateAssignment, ScanLog, Ticket, TicketRedemption, TicketStatus
+    t = datetime.now(timezone.utc)
+    day = next((d for d in db.scalars(select(EventDay)) if services._aware(d.starts_at).date() == t.date()), None)
+    if not day:
+        raise HTTPException(409, "No match is under way today. Reset the demo data first.")
+    staff = {g.gate_id: g.user_id for g in db.scalars(select(GateAssignment).where(GateAssignment.event_day_id == day.id))}
+    gate_no = {e.id: e.gate_number or 1 for e in db.scalars(select(Enclosure))}
+    gate_by_no = {g.number: g.id for g in db.scalars(select(Gate))}
+    rows = db.execute(select(Ticket, TicketCategory.enclosure_id).join(TicketCategory, TicketCategory.id == Ticket.inventory_id)
+                      .where(Ticket.event_day_id == day.id, Ticket.status == TicketStatus.issued).limit(400)).all()
+    rnd, n = random.Random(), 0
+    for tk, enc_id in rows:
+        gid = gate_by_no.get(gate_no.get(enc_id, 1))
+        if gid not in staff:
+            continue
+        at = t - timedelta(seconds=rnd.randint(0, 240))
+        tk.status, tk.redeemed_at = TicketStatus.redeemed, at
+        db.add(TicketRedemption(ticket_id=tk.id, gate_id=gid, operator_id=staff[gid], redeemed_at=at, offline=False))
+        db.add(ScanLog(ticket_id=tk.id, gate_id=gid, operator_id=staff[gid], result="admitted", event_day_id=day.id, created_at=at))
+        n += 1
+    for g in db.scalars(select(Gate).where(Gate.id.in_(list(staff)))):
+        g.last_seen_at = t
+    db.commit()
+    return {"admitted": n}
+
+
 @router.post("/admin/demo/sale-in-a-minute")
 def demo_sale_in_a_minute(db: Session = Depends(get_db), a: User = Depends(admin)):
     """Demo only: make the next not-yet-open match open for sale 60 seconds from now (for the live countdown)."""

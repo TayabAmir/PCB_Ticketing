@@ -9,7 +9,9 @@ export function useAdminEvents() {
   const [eventId, setEventId] = useState(""); const [dayId, setDayId] = useState("");
   const reload = () => api<AdminEvent[]>("/admin/events").then((list) => {
     const e = [...list].sort((a, b) => (a.days[0]?.starts_at ?? "").localeCompare(b.days[0]?.starts_at ?? ""));  // soonest first
-    setEvents(e); setEventId((cur) => cur || e[0]?.id || "");
+    const today = new Date().toISOString().slice(0, 10);
+    const current = e.find((x) => (x.days[x.days.length - 1]?.starts_at ?? "").slice(0, 10) >= today) ?? e[0];  // the match under way, else the next one
+    setEvents(e); setEventId((cur) => cur || current?.id || "");
   });
   useEffect(() => { void reload(); }, []);
   useEffect(() => { const ev = events.find((e) => e.id === eventId); setDayId((cur) => (ev?.days.some((d) => d.id === cur) ? cur : ev?.days[0]?.id ?? "")); }, [eventId, events]);

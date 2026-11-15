@@ -153,7 +153,7 @@ def test_demo_mode_reset_and_site_flag(client, admin_headers, monkeypatch):
     r = client.post("/api/admin/demo/reset", headers=admin_headers)
     assert r.status_code == 200
     evs = client.get("/api/events").json()
-    assert len(evs) == 6 and {e["category"] for e in evs} == {"men", "women"}
+    assert len(evs) == 8 and {e["category"] for e in evs} == {"men", "women"}
     assert any(e["sale_opens_at"] is None for e in evs)  # a match with no sale date yet
     assert client.post("/api/auth/login", json={"email": "fan@example.com", "password": "password123"}).status_code == 200
 
@@ -168,3 +168,22 @@ def test_demo_sale_in_a_minute(client, admin_headers, monkeypatch):
     ev = next(e for e in client.get("/api/events").json() if e["id"] == r["event_id"])
     assert ev["sale_opens_at"] is not None
     assert client.post("/api/admin/demo/sale-in-a-minute", headers=admin_headers).status_code == 200  # other not-open match
+
+
+def test_demo_reset_fills_every_screen_and_crowd_helper(client, admin_headers, monkeypatch):
+    from app.config import settings
+    monkeypatch.setattr(settings, "demo_mode", True)
+    assert client.post("/api/admin/demo/reset", headers=admin_headers).status_code == 200
+    pays = client.get("/api/admin/payments?limit=5", headers=admin_headers).json()
+    assert pays["by_status"]["paid"] > 1000 and pays["by_status"]["initiated"] >= 1 and pays["by_status"]["failed"] >= 1
+    assert {i["method"] for i in pays["items"]} <= {"card", "jazzcash", "easypaisa", "raast", None}
+    refunds = client.get("/api/admin/refunds", headers=admin_headers).json()
+    assert {r["status"] for r in refunds} == {"requested", "approved", "rejected"}
+    evs = client.get("/api/admin/events", headers=admin_headers).json()
+    ongoing = next(e for e in evs if "Bangladesh" in e["name"])
+    live = client.get(f"/api/admin/live?event_day_id={ongoing['days'][0]['id']}", headers=admin_headers).json()
+    assert live["inside"] > 100 and live["gates_online"] > 0
+    before = live["inside"]
+    assert client.post("/api/admin/demo/crowd-entering", headers=admin_headers).json()["admitted"] > 0
+    after = client.get(f"/api/admin/live?event_day_id={ongoing['days'][0]['id']}", headers=admin_headers).json()
+    assert after["inside"] > before and after["entry_per_min"] > 0

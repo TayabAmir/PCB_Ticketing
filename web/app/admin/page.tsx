@@ -21,11 +21,14 @@ export default function Overview() {
   const startSale = async () => {
     try { const r = await api<{ name: string }>("/admin/demo/sale-in-a-minute", { method: "POST" }); setNote(`${r.name} opens for sale in 1 minute. Open the Fixtures page to watch the countdown.`); setErr(""); } catch (e) { setErr((e as Error).message); }
   };
+  const crowd = async () => {
+    try { const r = await api<{ admitted: number }>("/admin/demo/crowd-entering", { method: "POST" }); setNote(`${r.admitted} more fans went through the gates. Open the Live page.`); setErr(""); } catch (e) { setErr((e as Error).message); }
+  };
   const [pending, setPending] = useState(0); const [refunds, setRefunds] = useState(0); const [err, setErr] = useState("");
   useEffect(() => {
     if (!s.eventId) return;
     Promise.all([api<Sales>(`/admin/reports/sales?event_id=${s.eventId}`), api<Line[]>("/admin/reports/sales-timeline"), api<{ by_status: Record<string, number> }>("/admin/payments?limit=1"), api<{ status: string }[]>("/admin/refunds")])
-      .then(([a, b, c, d]) => { setSales(a); setLine(b); setPending(c.by_status.initiated ?? 0); setRefunds(d.filter((r) => r.status === "requested").length); })
+      .then(([a, b, c, d]) => { setSales(a); setLine(b.slice(-14)); setPending(c.by_status.initiated ?? 0); setRefunds(d.filter((r) => r.status === "requested").length); })
       .catch((e) => setErr(e.message));
   }, [s.eventId]);
 
@@ -36,6 +39,7 @@ export default function Overview() {
       <h1>Overview</h1>
       {demo && <p><button className="btn btn-outline" onClick={resetDemo}>Reset demo data</button> <span className="muted small">Demo mode only. Clears all sales and reloads the sample matches.</span></p>}
       {demo && <p><button className="btn btn-outline" onClick={startSale}>Start sale in 1 minute</button> <span className="muted small">Demo mode only. For recording the live countdown.</span></p>}
+      {demo && <p><button className="btn btn-outline" onClick={crowd}>Simulate crowd entering</button> <span className="muted small">Demo mode only. Lets a few hundred fans through today's gates so the Live page moves.</span></p>}
       {note && <div className="alert ok">{note}</div>}
       <ErrorNote e={err} />
       <EventDayPicker s={s} withDay={false} />
@@ -46,12 +50,12 @@ export default function Overview() {
         <Kpi label="Refund requests" value={refunds} sub="needs review" />
       </div>
       <div className="row2">
-        <Card title="Tickets confirmed per day">
+        <Card title="Tickets confirmed per day (last 14 days, all matches)">
           {line.length === 0 ? <p className="muted small">No confirmed sales yet.</p> :
-            <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 140 }}>
+            <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 170, paddingTop: 8 }}>
               {line.map((l) => <div key={l.date} style={{ flex: 1, textAlign: "center" }} title={`${l.date}: ${l.tickets} tickets, ${pkr(l.revenue_pkr)}`}>
                 <div style={{ background: "var(--g700)", height: Math.max(4, (l.tickets / max) * 110), borderRadius: 3 }} />
-                <div className="small muted" style={{ marginTop: 4 }}>{l.date.slice(5)}</div></div>)}
+                <div className="small muted" style={{ marginTop: 4 }}>{new Date(l.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</div></div>)}
             </div>}
         </Card>
         <Card title="Fill rate by stand type">

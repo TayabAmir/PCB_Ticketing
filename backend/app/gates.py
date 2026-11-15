@@ -285,6 +285,11 @@ def live(event_day_id: str, db: Session = Depends(get_db), a: User = Depends(adm
         raise HTTPException(404, "Match day not found")
     ev = db.get(Event, day.event_id)
     day_gate_ids = set(db.scalars(select(GateAssignment.gate_id).where(GateAssignment.event_day_id == event_day_id)))
+    if settings.demo_mode:  # sample gate staff stay "online" so the demo dashboard looks alive
+        demo_gates = select(GateAssignment.gate_id).join(User, User.id == GateAssignment.user_id).where(
+            GateAssignment.event_day_id == event_day_id, User.email.like("operator%@example.com"))
+        db.execute(update(Gate).where(Gate.id.in_(demo_gates)).values(last_seen_at=t))
+        db.commit()
     gates = db.scalars(select(Gate).where((Gate.venue_id == ev.venue_id) | Gate.id.in_(day_gate_ids))
                        .order_by(Gate.number, Gate.name)).all()
     def online(g):

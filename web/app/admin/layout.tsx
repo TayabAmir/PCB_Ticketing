@@ -3,7 +3,7 @@ import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
 
-const NAV: [string, string][] = [["/admin", "Overview"], ["/admin/live", "Live"], ["/admin/matches", "Matches"], ["/admin/gates", "Gates and staff"], ["/admin/pricing", "Stands and pricing"], ["/admin/bookings", "Bookings"], ["/admin/payments", "Payments"], ["/admin/tickets", "Tickets"], ["/admin/refunds", "Refunds"], ["/admin/reports", "Reports"]];
+const NAV: [string, string][] = [["/admin", "Overview"], ["/admin/live", "Live"], ["/admin/matches", "Matches"], ["/admin/gates", "Gates and staff"], ["/admin/bookings", "Bookings"], ["/admin/payments", "Payments"], ["/admin/tickets", "Tickets"], ["/admin/refunds", "Refunds"], ["/admin/reports", "Reports"]];
 
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { me, ready } = useAuth();

@@ -63,7 +63,7 @@ def load_sample(db):
     db.flush()
     now = datetime.now(timezone.utc).replace(hour=10, minute=0, second=0, microsecond=0)
 
-    def match(name, start_days, n_days, id_match, home, away, fmt, number=None, category="men", opens_days=-1, series=None):
+    def match(name, start_days, n_days, id_match, home, away, fmt, number=None, category="men", opens_days=-9, series=None):
         ev = Event(venue_id=v.id, name=name, published=True, requires_cnic=id_match,
                    sale_opens_at=None if opens_days is None else now + timedelta(days=opens_days),
                    home_team=home, away_team=away, match_format=fmt, match_number=number, category=category, series=series)
@@ -82,13 +82,18 @@ def load_sample(db):
     india = match("Pakistan v India · T20I", 10, 1, True, "pk", "in", "t20i", opens_days=3, series="Asia Cup")
     match("Pakistan v South Africa · 2nd ODI", 20, 1, True, "pk", "za", "odi", 2, series="South Africa tour of Pakistan")
     match("Pakistan Women v New Zealand Women · T20I", 25, 1, False, "pk", "nz", "t20i", category="women", series="New Zealand Women tour")
-    match("Pakistan v Sri Lanka · 3rd ODI", 90, 1, True, "pk", "lk", "odi", 3, opens_days=None)  # sale date not set yet
+    match("Pakistan v West Indies · 2nd T20I", -12, 1, False, "pk", "wi", "t20i", 2, opens_days=-40, series="West Indies tour of Pakistan")  # finished
+    match("Pakistan v Bangladesh · 1st ODI", 0, 1, True, "pk", "bd", "odi", 1, opens_days=-20, series="Bangladesh tour of Pakistan")  # under way today
+    match("Pakistan v Sri Lanka · 3rd ODI", 90, 1, True, "pk", "lk", "odi", 3, opens_days=None, series="Sri Lanka tour of Pakistan")  # sale date not set yet
     db.flush()
     user(db, "admin@example.com", Role.pcb_admin, "PCB Admin")
     op = user(db, "gate10@example.com", Role.gate_operator, "Gate 10 Operator")
     user(db, "fan@example.com", Role.customer, "Muhammad Ahmed Khan")
     db.flush()
     db.add(GateAssignment(user_id=op.id, gate_id=gates[10].id, event_day_id=india.days[0].id))
+    db.flush()
+    from . import demo_data
+    demo_data.populate(db)  # customers, bookings, payments, tickets, scans, refunds (all fake)
     return india
 
 
