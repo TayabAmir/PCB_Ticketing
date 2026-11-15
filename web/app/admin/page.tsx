@@ -52,10 +52,13 @@ export default function Overview() {
       <div className="row2">
         <Card title="Tickets confirmed per day (last 14 days, all matches)">
           {line.length === 0 ? <p className="muted small">No confirmed sales yet.</p> :
-            <div style={{ display: "flex", alignItems: "flex-end", gap: 8, height: 170, paddingTop: 8 }}>
-              {line.map((l) => <div key={l.date} style={{ flex: 1, textAlign: "center" }} title={`${l.date}: ${l.tickets} tickets, ${pkr(l.revenue_pkr)}`}>
-                <div style={{ background: "var(--g700)", height: Math.max(4, (l.tickets / max) * 110), borderRadius: 3 }} />
-                <div className="small muted" style={{ marginTop: 4 }}>{new Date(l.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</div></div>)}
+            <div style={{ display: "flex", gap: 6 }}>
+              {line.map((l) => <div key={l.date} style={{ flex: 1, minWidth: 0, textAlign: "center" }} title={`${l.date}: ${l.tickets} tickets, ${pkr(l.revenue_pkr)}`}>
+                <div style={{ height: 130, display: "flex", flexDirection: "column", justifyContent: "flex-end" }}>
+                  <div className="small muted" style={{ fontSize: 11, marginBottom: 2 }}>{l.tickets.toLocaleString()}</div>
+                  <div style={{ background: "var(--g700)", height: Math.max(4, (l.tickets / max) * 100), borderRadius: 3 }} />
+                </div>
+                <div className="small muted" style={{ marginTop: 4, fontSize: 11, whiteSpace: "nowrap" }}>{new Date(l.date).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</div></div>)}
             </div>}
         </Card>
         <Card title="Fill rate by stand type">
