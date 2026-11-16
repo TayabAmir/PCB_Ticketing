@@ -387,7 +387,7 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 .tc-tip b{font-weight:600}.tc-tip span{color:#cfe6d6}.tc-tip i{font-style:normal;color:#fff;font-weight:600}
 
 /* Stadium map: zoom into a stand, then blocks */
-.smap path{vector-effect:non-scaling-stroke}
+
 .smap .seg,.smap .strip,.smap .gal,.smap .gates,.smap .pitch-t,.smap .seg text{transition:opacity .45s var(--ease)}
 .smap.focus .seg:not(.foc),.smap.focus .strip,.smap.focus .gal{opacity:.22}
 .smap.focus .gates,.smap.focus .pitch-t,.smap.focus .seg text,.smap.focus .strip text,.smap.focus .gal text{opacity:0}
@@ -403,7 +403,7 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 @media (prefers-reduced-motion:reduce){.smap *{transition:none!important}}
 
 /* Seat picker (one block) */
-.seatpick{display:flex;flex-direction:column;gap:8px;animation:seat-in .38s var(--ease)}
+.seatpick{display:flex;flex-direction:column;gap:8px}
 @keyframes seat-in{from{opacity:0;transform:scale(.94)}to{opacity:1;transform:none}}
 .sp-pitch{align-self:center;display:inline-flex;align-items:center;gap:6px;font-size:12px;font-weight:600;color:var(--g700);background:var(--g50);border-radius:99px;padding:4px 14px}
 .sp-scroll{max-height:min(520px,62vh);overflow:auto;border:1px solid var(--line);border-radius:var(--radius);background:var(--g25);cursor:grab;-webkit-overflow-scrolling:touch;overscroll-behavior:contain;touch-action:pan-x pan-y}
@@ -439,7 +439,7 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 .crumbs span{color:var(--muted)}
 .crumbs b{color:var(--ink)}
 .map-stage{position:relative}
-.map-stage.hide-map>.smap-wrap{display:none}
+.map-stage.block-view{overflow:hidden}.map-stage.block-view>.smap-wrap{position:absolute;left:0;right:0;top:0;pointer-events:none;z-index:0}.seat-layer{position:relative;z-index:1}
 
 /* Order panel: chosen seats */
 .bp-seats{display:flex;flex-wrap:wrap;gap:6px;margin:10px 0 2px}
@@ -453,3 +453,11 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 .stub .seatbar{grid-column:1/-1;display:grid;grid-template-columns:repeat(3,1fr);background:var(--g100);border-radius:8px;padding:8px 12px}
 .stub .seatbar b{font-size:18px;color:var(--g900)}
 .buy-grid>*,.map-stage,.seatpick,.sp-scroll{min-width:0}
+/* Map camera: the svg is drawn once and moved with a GPU transform (see StadiumMap) */
+.smap-cam{width:100%;max-width:640px;margin:0 auto;aspect-ratio:1;overflow:hidden;position:relative;contain:paint}
+.smap-cam>svg{display:block;width:100%;height:100%;transform-origin:50% 50%;backface-visibility:hidden}
+.smap .seg path,.smap .strip path,.smap .gal path{stroke-width:calc(1px / var(--k,1))}
+.smap .blk{stroke-width:calc(2px / var(--k,1))}
+.smap .blk.picked,.smap .blk:focus-visible{stroke-width:calc(3.5px / var(--k,1))}
+.smap .seg.foc>path:first-of-type{transition:fill .3s var(--ease)}
+.smap.focus.settled .seg.foc>path:first-of-type{fill:#fff}

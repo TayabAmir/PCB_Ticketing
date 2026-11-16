@@ -1,5 +1,5 @@
 "use client";
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import type { Availability } from "@/lib/types";
 
 export const CAT_COLOR: Record<string, string> = { vvip: "#F2D23C", vip: "#2F6FB8", premium: "#2E8B3E", first: "#D63A32", general: "#E8923A", pavilion: "#BDBDBD" };
@@ -100,12 +100,22 @@ function focusView(code: string): View {
 /** Split a stand into tiers (front/back) and columns of blocks; column 1 is on the left when the stand is at the bottom. */
 function blockArc(code: string, b: BlockInfo, tiers: number, cols: number) {
   const g = standGeom(code)!;
-  const w = (g.a1 - g.a0) / cols, gap = Math.min(0.35, w * 0.06);
+  const w = (g.a1 - g.a0) / cols, gap = Math.min(0.14, w * 0.03);
   const a1 = g.a1 - b.col * w - gap, a0 = g.a1 - (b.col + 1) * w + gap;
   const depth = (g.rb - g.ra) / tiers;
   return { a0, a1, ra: g.ra + b.tier * depth + (b.tier ? 0.6 : 0), rb: g.ra + (b.tier + 1) * depth - (b.tier < tiers - 1 ? 0.6 : 0) };
 }
-const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+// Fast start, soft landing: feels like a camera move rather than a slide.
+const ease = (t: number) => 1 - Math.pow(1 - t, 4);
+const lerpView = (from: View, to: View, p: number): View => {
+  let dRot = to.rot - from.rot; dRot = ((dRot + 540) % 360) - 180;
+  return { rot: from.rot + dRot * p, cx: from.cx + (to.cx - from.cx) * p, cy: from.cy + (to.cy - from.cy) * p, size: from.size * Math.pow(to.size / from.size, p) };
+};
+/** The camera as one CSS transform on the <svg> (origin = stadium centre). Percent translate keeps it size-independent. */
+const camCss = (v: View) => {
+  const k = 600 / v.size;
+  return `translate(${(-k * (v.cx - CX) / 6).toFixed(4)}%, ${(-k * (v.cy - CY) / 6).toFixed(4)}%) scale(${k.toFixed(5)}) rotate(${v.rot.toFixed(3)}deg)`;
+};
 
 export default function StadiumMap({ venue, stands, selected, onSelect, focus = null, blocks = [], onBlock }: {
   venue: string; stands: Availability[]; selected: string | null; onSelect: (code: string) => void;
@@ -118,38 +128,54 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
     const n = i + 1; const s = strips.find((x) => x.gate === n)!; return { n, p: pt(R1 + 24, (s.a0 + s.a1) / 2) };
   }), [strips]);
 
-  // Smooth zoom + rotate between the whole stadium and one stand (viewBox can't be animated with CSS).
-  const [view, setView] = useState<View>(HOME);
+  // Zoom + rotate between the whole stadium and one stand. The map is drawn once; only a CSS transform on the <svg>
+  // moves, as a Web Animation the browser runs on the GPU (no React re-render per frame). The path is precomputed in
+  // keyframes so the zoom is even (geometric scale) and the stand stays on a straight line into view.
+  const svgRef = useRef<SVGSVGElement>(null);
   const [settled, setSettled] = useState(true);
-  const cur = useRef<View>(HOME);
-  useEffect(() => {
-    const to = focus && standGeom(focus) ? focusView(focus) : HOME;
-    const from = cur.current;
-    let dRot = to.rot - from.rot; dRot = ((dRot + 540) % 360) - 180;
-    const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dur = reduce ? 0 : 750; const t0 = performance.now(); let raf = 0;
-    setSettled(false);
-    const step = (now: number) => {
-      const k = dur ? ease(Math.min(1, (now - t0) / dur)) : 1;
-      const v = { rot: from.rot + dRot * k, cx: from.cx + (to.cx - from.cx) * k, cy: from.cy + (to.cy - from.cy) * k, size: from.size * Math.pow(to.size / from.size, k) };
-      cur.current = v; setView(v);
-      if (k < 1) raf = requestAnimationFrame(step); else { cur.current = to; setView(to); setSettled(true); }
+  const cam = useRef<{ from: View; to: View; t0: number; dur: number; anim?: Animation }>({ from: HOME, to: HOME, t0: 0, dur: 0 });
+  const target = useMemo(() => (focus && standGeom(focus) ? focusView(focus) : HOME), [focus]);
+  const rotRef = useRef<SVGGElement>(null);
+  useLayoutEffect(() => {
+    const el = svgRef.current, g = rotRef.current; if (!el || !g) return;
+    const c = cam.current;
+    // At rest the camera is a real viewBox + rotation, so the browser redraws the vectors sharply at any zoom.
+    // While moving it is a CSS transform on the GPU (fast, may be soft for a moment). Both describe the same view,
+    // so swapping between them in one frame is invisible.
+    const rest = (v: View) => {
+      el.style.transform = "";
+      el.setAttribute("viewBox", `${v.cx - v.size / 2} ${v.cy - v.size / 2} ${v.size} ${v.size}`);
+      g.setAttribute("transform", `rotate(${v.rot} ${CX} ${CY})`);
     };
-    raf = requestAnimationFrame(step);
-    return () => cancelAnimationFrame(raf);
-  }, [focus]);
+    const moving = (v: View) => { el.setAttribute("viewBox", "0 0 600 600"); g.removeAttribute("transform"); el.style.transform = camCss(v); };
+    const now = performance.now();
+    const from = c.dur ? lerpView(c.from, c.to, ease(Math.min(1, (now - c.t0) / c.dur))) : c.to;  // mid-flight? start from where it is
+    c.anim?.cancel();
+    const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const dur = reduce || (from.size === target.size && from.cx === target.cx && from.rot === target.rot) ? 0 : 620;
+    const kIn = 600 / target.size, kOut = 600 / from.size;
+    Object.assign(c, { from, to: target, t0: now, dur, anim: undefined });
+    if (!dur) { el.style.setProperty("--k", String(kIn)); rest(target); setSettled(true); return; }
+    el.style.setProperty("--k", String(Math.max(kIn, kOut)));  // thin outlines for the most zoomed-in end
+    setSettled(false);
+    moving(target);
+    const N = 36;
+    const frames = Array.from({ length: N + 1 }, (_, i) => ({ transform: camCss(lerpView(from, target, ease(i / N))), offset: i / N }));
+    const anim = el.animate(frames, { duration: dur, easing: "linear" });
+    c.anim = anim;
+    anim.onfinish = () => { el.style.setProperty("--k", String(kIn)); rest(target); c.dur = 0; c.anim = undefined; setSettled(true); };
+  }, [target]);
 
   const tiers = blocks.length ? Math.max(...blocks.map((b) => b.tier)) + 1 : 1;
   const cols = blocks.length ? Math.max(...blocks.map((b) => b.col)) + 1 : 1;
   // Block labels are in map units; on narrow screens make them a bit larger so they stay readable.
-  const svgRef = useRef<SVGSVGElement>(null);
   const [px, setPx] = useState(600);
   useEffect(() => {
-    const el = svgRef.current; if (!el) return;
+    const el = svgRef.current?.parentElement; if (!el) return;
     const ro = new ResizeObserver(([e]) => setPx(e.contentRect.width || 600)); ro.observe(el);
     return () => ro.disconnect();
   }, []);
-  const fs = (view.size / 28) * Math.min(1.6, Math.max(1, 560 / px));
+  const fs = (target.size / 28) * Math.min(1.6, Math.max(1, 560 / px));
 
   const renderSeg = (s: Stand | Strip, i: number) => {
         if (s.kind === "strip") return (
@@ -177,11 +203,10 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
   };
 
   const fg = focus ? standGeom(focus) : null;
-  const vb = `${view.cx - view.size / 2} ${view.cy - view.size / 2} ${view.size} ${view.size}`;
   return (
-    <svg ref={svgRef} viewBox={vb} role="img" aria-label={focus ? `${byCode[focus]?.stand_name ?? ""} stand, blocks` : `${venue} stand map`} className={`smap${focus ? " focus" : ""}${settled ? " settled" : ""}`}
-      style={{ width: "100%", maxWidth: 640, height: "auto", display: "block", margin: "0 auto" }}>
-      <g className="rotg" transform={`rotate(${view.rot} ${CX} ${CY})`}>
+    <div className="smap-cam">
+    <svg ref={svgRef} viewBox="0 0 600 600" role="img" aria-label={focus ? `${byCode[focus]?.stand_name ?? ""} stand, blocks` : `${venue} stand map`} className={`smap${focus ? " focus" : ""}${settled ? " settled" : ""}`}>
+      <g ref={rotRef}>
         <defs><clipPath id="pitch"><circle cx={CX} cy={CY} r={172} /></clipPath></defs>
         <circle cx={CX} cy={CY} r={174} fill="#4f9a4a" />
         <g clipPath="url(#pitch)">{Array.from({ length: 14 }, (_, b) => <rect key={b} x={128 + b * 24.6} y={120} width={24.6} height={360} fill={b % 2 ? "#58a352" : "#4a9145"} />)}</g>
@@ -210,7 +235,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
         {focus && fg && blocks.map((b) => {
           const g = blockArc(focus, b, tiers, cols); const out = b.free <= 0;
           return (
-            <path key={b.code} d={arc(g.a0, g.a1, g.ra, g.rb)} className={`blk${out ? " out" : ""}${b.picked ? " picked" : ""}`}
+            <path key={b.code} data-block={b.code} d={arc(g.a0, g.a1, g.ra, g.rb)} className={`blk${out ? " out" : ""}${b.picked ? " picked" : ""}`}
               fill={out ? "#cfd3d0" : CAT_COLOR[fg.cat]} role="button" tabIndex={out ? -1 : 0}
               aria-label={`Block ${b.code}, ${out ? "sold out" : `${b.free} seats left`}`}
               onClick={() => !out && onBlock?.(b.code)} onKeyDown={(e) => { if (!out && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onBlock?.(b.code); } }}>
@@ -224,21 +249,22 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
               <text x={p[0]} y={p[1]} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600} fill="#fff">{n}</text>
             </g>))}
         </g>
+        {focus && fg && <g className="blk-labels" aria-hidden="true">
+          {blocks.map((b) => {
+            const g = blockArc(focus, b, tiers, cols);
+            const [x, y] = pt((g.ra + g.rb) / 2, (g.a0 + g.a1) / 2);
+            const dark = fg.cat === "vvip" || fg.cat === "pavilion" || b.free <= 0;
+            return <g key={b.code} fill={dark ? "#2b2a1a" : "#fff"} pointerEvents="none" transform={`rotate(${-target.rot} ${x} ${y})`}>
+              <text x={x} y={y - fs * 0.15} textAnchor="middle" fontSize={fs} fontWeight={700}>{b.code}</text>
+              <text x={x} y={y + fs * 0.95} textAnchor="middle" fontSize={fs * 0.56} fontWeight={500}>{(() => { const full = b.free <= 0 ? "Sold out" : b.picked ? `${b.picked} picked` : `${b.free} left`;
+                const room = ((g.ra + g.rb) / 2) * rad(g.a0, g.a1) * 0.9;  // block width in map units
+                return full.length * fs * 0.56 * 0.56 <= room ? full : b.free <= 0 ? "Full" : b.picked ? `✓${b.picked}` : String(b.free); })()}</text>
+            </g>;
+          })}
+        </g>}
       </g>
 
-      {focus && fg && <g className="blk-labels" aria-hidden="true">
-        {blocks.map((b) => {
-          const g = blockArc(focus, b, tiers, cols);
-          const [x, y] = rotPt(pt((g.ra + g.rb) / 2, (g.a0 + g.a1) / 2), view.rot);
-          const dark = fg.cat === "vvip" || fg.cat === "pavilion" || b.free <= 0;
-          return <g key={b.code} fill={dark ? "#2b2a1a" : "#fff"} pointerEvents="none">
-            <text x={x} y={y - fs * 0.15} textAnchor="middle" fontSize={fs} fontWeight={700}>{b.code}</text>
-            <text x={x} y={y + fs * 0.95} textAnchor="middle" fontSize={fs * 0.56} fontWeight={500}>{(() => { const full = b.free <= 0 ? "Sold out" : b.picked ? `${b.picked} picked` : `${b.free} left`;
-              const room = ((g.ra + g.rb) / 2) * rad(g.a0, g.a1) * 0.9;  // block width in map units
-              return full.length * fs * 0.56 * 0.56 <= room ? full : b.free <= 0 ? "Full" : b.picked ? `✓${b.picked}` : String(b.free); })()}</text>
-          </g>;
-        })}
-      </g>}
     </svg>
+    </div>
   );
 }

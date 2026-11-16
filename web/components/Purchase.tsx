@@ -1,5 +1,5 @@
 "use client";
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { fmtDate, saleState } from "@/lib/format";
@@ -68,12 +68,51 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
     setSel(code); setBlock(null); setView("stand");
     try {
       const m = await loadSeats(code);
-      if (m.blocks.length === 1) setTimeout(() => { setBlock(m.blocks[0].code); setView("block"); }, 650);  // small stand: straight to its seats
+      if (m.blocks.length === 1) setTimeout(() => openBlock(m.blocks[0].code), 680);  // small stand: straight to its seats
     } catch (e) { setErr((e as Error).message); }
   }
-  function openBlock(code: string) { setBlock(code); setView("block"); setTip(""); }
-  function back(to: "map" | "stand") {
+  // Block -> seats: the seat view grows out of the block that was clicked while the map zooms past it and fades
+  // (FLIP with Web Animations, transform + opacity only, so it stays on the GPU). Back plays it in reverse.
+  const stageRef = useRef<HTMLDivElement>(null);
+  const mapRef = useRef<HTMLDivElement>(null);
+  const seatRef = useRef<HTMLDivElement>(null);
+  const origin = useRef<DOMRect | null>(null);
+  const flipping = useRef(false);
+  const reduce = () => typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+  function blockRect(code: string) {
+    return mapRef.current?.querySelector(`[data-block="${code}"]`)?.getBoundingClientRect() ?? null;
+  }
+  function flip(open: boolean) {
+    const seat = seatRef.current, map = mapRef.current, from = origin.current;
+    if (!seat || !map || !from || reduce()) return null;
+    const to = seat.getBoundingClientRect(), stage = stageRef.current!.getBoundingClientRect();
+    const sc = Math.min(from.width / to.width, from.height / to.height);
+    const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+    const small = { transform: `translate(${dx}px, ${dy}px) scale(${sc})`, opacity: 0 }, full = { transform: "none", opacity: 1 };
+    const ox = from.left + from.width / 2 - stage.left, oy = from.top + from.height / 2 - stage.top;
+    map.style.transformOrigin = `${ox}px ${oy}px`;
+    const mapIn = { transform: "none", opacity: 1 }, mapOut = { transform: "scale(2.2)", opacity: 0 };
+    const opts = { duration: open ? 520 : 420, easing: open ? "cubic-bezier(.16,1,.3,1)" : "cubic-bezier(.4,0,.2,1)", fill: "both" as FillMode };
+    map.getAnimations().forEach((a) => a.cancel()); seat.getAnimations().forEach((a) => a.cancel());
+    map.animate(open ? [mapIn, mapOut] : [mapOut, mapIn], { ...opts, duration: open ? 420 : 460 });
+    return seat.animate(open ? [small, full] : [full, small], opts);
+  }
+  useLayoutEffect(() => {
+    if (view === "block" && block) flip(true);
+    else { mapRef.current?.getAnimations().forEach((a) => a.cancel()); if (stageRef.current) stageRef.current.style.minHeight = ""; }
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [view, block]);
+
+  function openBlock(code: string) { origin.current = blockRect(code); setBlock(code); setView("block"); setTip(""); }
+  async function back(to: "map" | "stand") {
     setTip("");
+    if (flipping.current) return;
+    if (view === "block") {  // shrink the seats back into their block first
+      const stage = stageRef.current, map = mapRef.current;
+      if (stage && map) stage.style.minHeight = `${map.offsetHeight}px`;  // room for the map while it zooms back in
+      const a = flip(false);
+      if (a) { flipping.current = true; try { await a.finished; } catch { /* cancelled */ } flipping.current = false; }
+    }
     if (to === "stand" && blocks.length > 1) { setView("stand"); setBlock(null); }
     else { setView("map"); setBlock(null); }
   }
@@ -147,12 +186,12 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>Back</button>}
           </div>
 
-          <div className={`map-stage${view === "block" ? " hide-map" : ""}`}>
-            <div className="smap-wrap">
+          <div ref={stageRef} className={`map-stage${view === "block" ? " block-view" : ""}`}>
+            <div ref={mapRef} className="smap-wrap" aria-hidden={view === "block" || undefined}>
               <StadiumMap venue={event.venue} stands={avail} selected={sel} onSelect={pick} focus={focus} blocks={blocks} onBlock={openBlock} />
             </div>
             {view === "block" && curBlock && row && (
-              <SeatPicker block={curBlock} selected={seats} onToggle={toggle} color={SEAT_EDGE[row.stand_category] ?? "#1e7a3c"} />)}
+              <div ref={seatRef} className="seat-layer"><SeatPicker block={curBlock} selected={seats} onToggle={toggle} color={SEAT_EDGE[row.stand_category] ?? "#1e7a3c"} /></div>)}
           </div>
 
           {view !== "block" && <div className="legend">
