@@ -10,8 +10,8 @@ from datetime import datetime, timedelta, timezone
 
 from sqlalchemy import insert, select, update
 
-from . import pii, services
-from .models import (AuditLog, Booking, BookingItem, BookingStatus, CnicClaim, Enclosure, Event, EventDay, Gate,
+from . import pii, seating, services
+from .models import (AuditLog, SeatHold, Booking, BookingItem, BookingStatus, CnicClaim, Enclosure, Event, EventDay, Gate,
                      GateAssignment, PaymentStatus, PaymentTransaction, RefundRequest, Role, ScanLog, Ticket,
                      TicketCategory, TicketRedemption, TicketStatus, User)
 from .payments import service as pay_service
@@ -76,7 +76,7 @@ def populate(db):
 
     enc_gate = {e.id: e.gate_number or 1 for e in db.scalars(select(Enclosure))}
     events = list(db.scalars(select(Event)))
-    bk, items, claims, txs, tix, reds, scans = [], [], [], [], [], [], []
+    bk, items, claims, txs, tix, reds, scans, holds = [], [], [], [], [], [], [], []
     inv_sold, first_by_event, cnic_n = {}, {}, 0
 
     def pick_method():
@@ -97,8 +97,10 @@ def populate(db):
             start = _aware(ev.sale_opens_at)
             end = min(now, _aware(day.starts_at)) - timedelta(minutes=5)
             for inv in db.scalars(select(TicketCategory).where(TicketCategory.event_day_id == day.id)):
-                cat = db.get(Enclosure, inv.enclosure_id).category
+                enc = db.get(Enclosure, inv.enclosure_id)
+                cat = enc.category
                 left = min(inv.capacity, int(inv.capacity * BASE_FILL[cat] * factor * rnd.uniform(.8, 1.2)))
+                free_seats = iter(seating.fill_order(enc.capacity, rnd))  # front rows and middle blocks sell first
                 inv_sold[inv.id] = left
                 while left > 0:
                     qty = 1 if ev.requires_cnic else min(left, rnd.choice([1, 2, 2, 3, 4]))
@@ -126,6 +128,8 @@ def populate(db):
                     if cat in ("vip", "first", "premium"):
                         first_by_event.setdefault((ev.id, day.id), (bid, buyer))
                     for _ in range(qty):
+                        seat = next(free_seats)
+                        holds.append(dict(id=str(uuid.uuid4()), inventory_id=inv.id, seat=seat, booking_id=bid))
                         tid, status, at = str(uuid.uuid4()), TicketStatus.issued, None
                         if attend and rnd.random() < attend:
                             status = TicketStatus.redeemed
@@ -141,7 +145,7 @@ def populate(db):
                                 scans.append(dict(id=str(uuid.uuid4()), ticket_id=tid, gate_id=gate.id, operator_id=ops[gate.number].id,
                                                   result="duplicate", event_day_id=day.id, created_at=min(at + timedelta(minutes=rnd.randint(2, 30)), now - timedelta(minutes=1))))
                         tix.append(dict(id=tid, booking_id=bid, inventory_id=inv.id, event_day_id=day.id,
-                                        status=status, created_at=confirmed, redeemed_at=at))
+                                        status=status, created_at=confirmed, redeemed_at=at, seat=seat))
             if attend:  # a few bad scans, and staff assigned to this day
                 for _ in range(14):
                     g = rnd.choice(list(gates.values()))
@@ -163,6 +167,7 @@ def populate(db):
     _bulk(db, CnicClaim, claims)
     _bulk(db, PaymentTransaction, txs)
     _bulk(db, Ticket, tix)
+    _bulk(db, SeatHold, holds)
     _bulk(db, TicketRedemption, reds)
     _bulk(db, ScanLog, scans)
     for inv_id, n in inv_sold.items():

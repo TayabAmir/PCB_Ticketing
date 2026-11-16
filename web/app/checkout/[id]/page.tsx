@@ -68,6 +68,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>{title}</b><span className={`tag ${b.status === "confirmed" ? "" : b.status === "pending" ? "warn" : "gray"}`}>{b.status}</span></div>
             {ev && <div className="small muted" style={{ margin: "4px 0 12px" }}>{new Date(ev.starts_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} · {fmtTime(ev.starts_at)} · {ev.venue}</div>}
             {b.items.map((i) => <div key={i.inventory_id} style={{ display: "flex", justifyContent: "space-between", padding: "3px 0" }}><span>{i.quantity} × {i.enclosure ?? "Ticket"}</span><span>{pkr(i.quantity * i.unit_price_pkr)}</span></div>)}
+            {b.seats && b.seats.length > 0 && <div className="bp-seats" aria-label="Your seats">{b.seats.map((x) => { const [bl, r, n] = x.split("-"); return <span key={x} className="bp-seat" style={{ paddingRight: 10 }} title={`Block ${bl}, row ${r}, seat ${n}`}>{bl} · {r}{n}</span>; })}</div>}
             <div style={{ display: "flex", justifyContent: "space-between", fontWeight: 600, borderTop: "1px solid var(--line)", marginTop: 10, paddingTop: 10 }}><span>Total ({tickets} ticket{tickets === 1 ? "" : "s"})</span><span>{pkr(b.total_pkr)}</span></div>
             {open && <div className="alert ok" style={{ marginTop: 14, marginBottom: 0 }}>Seats held for <b>{mm}:{ss}</b></div>}
           </div>

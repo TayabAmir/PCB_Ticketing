@@ -7,9 +7,9 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from .config import settings
-from . import pii
-from .models import (AuditLog, Booking, BookingItem, BookingStatus, CnicClaim, Event,
-                     EventDay, Ticket, TicketCategory, now)
+from . import pii, seating
+from .models import (AuditLog, Booking, BookingItem, BookingStatus, CnicClaim, Enclosure, Event,
+                     EventDay, SeatHold, Ticket, TicketCategory, now)
 
 
 def audit(db: Session, actor_id: Optional[str], action: str, detail: str = ""):
@@ -22,14 +22,16 @@ def _aware(dt):
 
 def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[str],
             buyer_name: str = "", cnic: Optional[str] = None) -> Booking:
-    """Atomically reserve inventory. lines = [(inventory_id, qty)]."""
+    """Atomically reserve inventory. lines = [(inventory_id, qty)] or [(inventory_id, qty, [seat ids])].
+    Lines without seats get seats picked automatically (side by side where possible)."""
+    lines = [(ln[0], ln[1], list(ln[2]) if len(ln) > 2 and ln[2] else None) for ln in lines]
     if idempotency_key:
         existing = db.scalar(select(Booking).where(
             Booking.user_id == user_id, Booking.idempotency_key == idempotency_key))
         if existing:
             return existing
-    total_qty = sum(q for _, q in lines)
-    if not lines or any(q < 1 for _, q in lines):
+    total_qty = sum(q for _, q, _ in lines)
+    if not lines or any(q < 1 for _, q, _ in lines):
         raise HTTPException(422, "Invalid quantity")
     if total_qty > settings.max_tickets_per_booking:
         raise HTTPException(422, f"Max {settings.max_tickets_per_booking} tickets per booking")
@@ -37,7 +39,7 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
     # Identity-verified matches: buyer's own CNIC + name required, exactly one ticket.
     events, invs = {}, {}
     cur = datetime.now(timezone.utc)
-    for inv_id, _ in lines:
+    for inv_id, _, _ in lines:
         inv0 = db.get(TicketCategory, inv_id)
         if not inv0:
             raise HTTPException(404, "Unknown ticket category")
@@ -71,10 +73,20 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
 
     # Cheap availability check WITHOUT locking: once a stand is sold out, the stampede of later requests is
     # answered immediately and never queues on the stand's counter row.
-    for inv_id, qty in lines:
+    stand_cap = {}
+    for inv_id, qty, seats in lines:
         inv0 = invs[inv_id]
         if inv0.capacity - inv0.sold - inv0.reserved < qty:
             raise HTTPException(409, "Not enough tickets available")
+        stand_cap[inv_id] = db.get(Enclosure, inv0.enclosure_id).capacity
+        if seats is not None:
+            if len(seats) != qty or len(set(seats)) != qty:
+                raise HTTPException(422, "Pick one seat for each ticket")
+            if any(not seating.is_valid(stand_cap[inv_id], x) for x in seats):
+                raise HTTPException(422, "Unknown seat")
+            gone = _taken_of(db, inv_id, seats)  # cheap check without locking, before doing any writes
+            if gone:
+                raise HTTPException(409, _seat_msg(gone))
 
     booking = Booking(user_id=user_id, idempotency_key=idempotency_key, buyer_name=buyer_name.strip(),
                       cnic_encrypted=pii.encrypt(cnic_digits) if cnic_digits else None,
@@ -82,7 +94,7 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
     db.add(booking)
     total = 0
     try:
-        for inv_id, qty in lines:
+        for inv_id, qty, _ in lines:
             inv = invs[inv_id]
             db.add(BookingItem(booking=booking, inventory_id=inv_id, quantity=qty, unit_price_pkr=inv.price_pkr))
             total += qty * inv.price_pkr
@@ -91,8 +103,10 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
         if cnic_digits:
             db.add(CnicClaim(event_id=id_event.id, cnic_hash=pii.cnic_hash(cnic_digits), booking_id=booking.id))
             db.flush()
+        for inv_id, qty, seats in lines:
+            _hold_seats(db, booking.id, inv_id, stand_cap[inv_id], qty, seats)
         # ... and the contended stand counter is locked LAST, held only for this statement and the commit.
-        for inv_id, qty in sorted(lines):  # stable order avoids deadlocks
+        for inv_id, qty, _ in sorted(lines, key=lambda x: x[0]):  # stable order avoids deadlocks
             # Single atomic statement: only succeeds if capacity remains (the authoritative oversell guard).
             res = db.execute(
                 update(TicketCategory)
@@ -112,10 +126,53 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
         if cnic_digits:
             raise HTTPException(409, "A ticket for this match is already booked with this CNIC")
         raise HTTPException(409, "Could not complete the booking, please try again")
+    except SeatTaken:
+        db.rollback()
+        gone = [x for inv_id, _, seats in lines if seats for x in _taken_of(db, inv_id, seats)]
+        raise SeatTaken(gone)
     except Exception:
         db.rollback()
         raise
     return booking
+
+
+def _taken_of(db: Session, inv_id: str, seats: list) -> list:
+    return sorted(db.scalars(select(SeatHold.seat).where(SeatHold.inventory_id == inv_id, SeatHold.seat.in_(seats))))
+
+
+def _seat_msg(gone: list) -> str:
+    names = ", ".join(seating.label(x) for x in gone[:3])
+    return f"Sorry, {'that seat was' if len(gone) == 1 else 'these seats were'} just taken: {names}. Please pick other seats."
+
+
+class SeatTaken(HTTPException):
+    def __init__(self, gone: list):
+        super().__init__(409, _seat_msg(gone) if gone else "One of those seats was just taken. Please pick other seats.")
+
+
+def _hold_seats(db: Session, booking_id: str, inv_id: str, capacity: int, qty: int, seats: Optional[list]):
+    """Insert one SeatHold per seat inside a savepoint. The (inventory, seat) unique constraint is the guard:
+    a seat someone else holds raises, never double-books. Chosen seats fail with a clear message; automatic picks
+    simply try other free seats."""
+    for attempt in range(8):
+        pick = seats
+        if pick is None:
+            taken = set(db.scalars(select(SeatHold.seat).where(SeatHold.inventory_id == inv_id)))
+            pick = seating.pick_free(capacity, taken, qty)
+            if not pick:
+                raise HTTPException(409, "Not enough tickets available")
+        try:
+            with db.begin_nested():
+                db.add_all([SeatHold(inventory_id=inv_id, seat=x, booking_id=booking_id) for x in pick])
+            return
+        except IntegrityError:
+            if seats is not None:
+                raise SeatTaken([])
+    raise HTTPException(409, "Could not find free seats, please try again")
+
+
+def release_seats(db: Session, booking_id: str):
+    db.execute(delete(SeatHold).where(SeatHold.booking_id == booking_id))
 
 
 def release_cnic(db: Session, booking_id: str):
@@ -134,6 +191,7 @@ def release(db: Session, booking: Booking, new_status: BookingStatus):
         db.execute(update(TicketCategory).where(TicketCategory.id == it.inventory_id)
                    .values(reserved=TicketCategory.reserved - it.quantity))
     release_cnic(db, booking.id)
+    release_seats(db, booking.id)
     db.commit()
     return True
 
@@ -160,11 +218,15 @@ def confirm(db: Session, booking: Booking) -> bool:
     if res.rowcount != 1:
         db.rollback()
         return False
+    held = {}
+    for h in db.scalars(select(SeatHold).where(SeatHold.booking_id == booking.id).order_by(SeatHold.seat)):
+        held.setdefault(h.inventory_id, []).append(h.seat)
     for it in booking.items:
         inv = db.get(TicketCategory, it.inventory_id)
-        for _ in range(it.quantity):  # one unique ticket per admission, same transaction
+        seats = held.get(it.inventory_id, [])
+        for i in range(it.quantity):  # one unique ticket per admission, same transaction
             db.add(Ticket(booking_id=booking.id, inventory_id=it.inventory_id,
-                          event_day_id=inv.event_day_id))
+                          event_day_id=inv.event_day_id, seat=seats[i] if i < len(seats) else None))
     db.flush()  # tickets inserted first; the contended stand counter is locked last, only until the commit
     for it in sorted(booking.items, key=lambda i: i.inventory_id):
         db.execute(update(TicketCategory).where(TicketCategory.id == it.inventory_id)

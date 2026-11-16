@@ -1,9 +1,12 @@
 import type { Metadata, Viewport } from "next";
 import { serverApi } from "@/lib/api";
 import type { SiteInfo } from "@/lib/types";
+import { Inter } from "next/font/google";
 import "./globals.css";
 import AuthProvider from "@/components/AuthProvider";
 import Header from "@/components/Header";
+
+const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-inter" });
 
 export async function generateMetadata(): Promise<Metadata> {
   const site = await serverApi<SiteInfo>("/site");
@@ -20,13 +23,17 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   const site = await serverApi<SiteInfo>("/site");
   const place = site?.venue ? `${site.venue}${site.city ? `, ${site.city}` : ""}` : "";
   return (
-    <html lang="en">
+    <html lang="en" className={inter.variable}>
       <body>
+        <a href="#main" className="skip">Skip to content</a>
         <AuthProvider>
           {site?.demo_mode && <div className="demo-banner" role="note">Demo. Sample matches and fake payments only. Do not enter real personal or card details.</div>}
           <Header />
-          {children}
-          <footer className="footer"><div className="container">{site?.org_name ?? "Pakistan Cricket Board"} digital ticketing.{place ? ` ${place}.` : ""}</div></footer>
+          <div id="main" className="page">{children}</div>
+          <footer className="footer"><div className="container footer-in">
+            <span>{site?.org_name ?? "Pakistan Cricket Board"} digital ticketing{place ? ` · ${place}` : ""}</span>
+            <span>Prototype made for PCB</span>
+          </div></footer>
         </AuthProvider>
       </body>
     </html>

@@ -1,6 +1,10 @@
 "use client";
 import { useEffect, useState, ReactNode } from "react";
 import { api } from "@/lib/api";
+import Select from "./Select";
+
+const shortDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
+const matchOptions = (events: AdminEvent[]) => events.map((e) => ({ value: e.id, label: e.name, hint: shortDate(e.days[0]?.starts_at) }));
 
 export interface AdminEvent { id: string; name: string; published: boolean; requires_cnic: boolean; days: { id: string; starts_at: string }[] }
 
@@ -31,23 +35,17 @@ export function useMatchFilter() {
 }
 export function MatchFilter({ f }: { f: ReturnType<typeof useMatchFilter> }) {
   const known = !f.eventId || f.events.length === 0 || f.events.some((e) => e.id === f.eventId);
-  return (
-    <select className="input" style={{ width: "auto", maxWidth: 320 }} aria-label="Match" value={known ? f.eventId : ""} onChange={(e) => f.setEventId(e.target.value)}>
-      <option value="">All matches</option>{f.events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-    </select>
-  );
+  return <Select ariaLabel="Match" width={340} searchable value={known ? f.eventId : ""} onChange={f.setEventId}
+    options={[{ value: "", label: "All matches" }, ...matchOptions(f.events)]} />;
 }
 
 export function EventDayPicker({ s, withDay = true }: { s: ReturnType<typeof useAdminEvents>; withDay?: boolean }) {
   return (
     <div className="toolbar">
-      <select className="input" style={{ width: "auto" }} aria-label="Match" value={s.eventId} onChange={(e) => s.setEventId(e.target.value)}>
-        {s.events.map((e) => <option key={e.id} value={e.id}>{e.name}</option>)}
-      </select>
-      {withDay && s.event && s.event.days.length > 0 && (
-        <select className="input" style={{ width: "auto" }} aria-label="Match day" value={s.dayId} onChange={(e) => s.setDayId(e.target.value)}>
-          {s.event.days.map((d, i) => <option key={d.id} value={d.id}>Day {i + 1} · {new Date(d.starts_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}</option>)}
-        </select>)}
+      <Select ariaLabel="Match" width={340} searchable value={s.eventId} onChange={s.setEventId} options={matchOptions(s.events)} placeholder="Choose a match" />
+      {withDay && s.event && s.event.days.length > 1 && (
+        <Select ariaLabel="Match day" width={180} value={s.dayId} onChange={s.setDayId}
+          options={s.event.days.map((d, i) => ({ value: d.id, label: `Day ${i + 1}`, hint: shortDate(d.starts_at) }))} />)}
     </div>
   );
 }
@@ -57,6 +55,6 @@ export const Card = ({ title, children }: { title?: string; children: ReactNode 
 export const StatusTag = ({ s }: { s: string }) => {
   const good = ["confirmed", "paid", "approved", "admitted", "issued", "published", "online"].includes(s);
   const bad = ["failed", "rejected", "void", "duplicate", "invalid", "offline", "paid_unfulfilled"].includes(s);
-  return <span className={`tag ${good ? "" : bad ? "bad" : "warn"}`}>{s.replace("_", " ")}</span>;
+  return <span className={`tag ${good ? "" : bad ? "bad" : "warn"}`}>{(s[0]?.toUpperCase() ?? "") + s.slice(1).replace("_", " ")}</span>;
 };
 export function ErrorNote({ e }: { e: string }) { return e ? <div className="alert err" role="alert">{e}</div> : null; }

@@ -130,6 +130,7 @@ class Booking(Base):
     buyer_name: Mapped[str] = mapped_column(String, default="", server_default="")
     cnic_encrypted: Mapped[Optional[str]] = mapped_column(String)
     items: Mapped[list[BookingItem]] = relationship(back_populates="booking")
+    seat_holds: Mapped[list[SeatHold]] = relationship(viewonly=True)
     __table_args__ = (UniqueConstraint("user_id", "idempotency_key"),)
 
 
@@ -205,6 +206,19 @@ class Ticket(Base):
     status: Mapped[TicketStatus] = mapped_column(Enum(TicketStatus), default=TicketStatus.issued)
     created_at: Mapped[datetime] = mapped_column(DateTime(timezone=True), default=now)
     redeemed_at: Mapped[Optional[datetime]] = mapped_column(DateTime(timezone=True))
+    seat: Mapped[Optional[str]] = mapped_column(String)  # e.g. "A2-F-12"; see seating.py
+
+
+class SeatHold(Base):
+    """One row per seat that is held (pending booking) or sold. The unique constraint means two bookings can never
+    hold the same seat, even under concurrent requests. Rows are deleted when a booking expires, is cancelled or
+    refunded, which frees the seat."""
+    __tablename__ = "seat_holds"
+    __table_args__ = (UniqueConstraint("inventory_id", "seat"),)
+    id: Mapped[str] = mapped_column(String, primary_key=True, default=uid)
+    inventory_id: Mapped[str] = mapped_column(ForeignKey("inventory.id"))
+    seat: Mapped[str] = mapped_column(String)
+    booking_id: Mapped[str] = mapped_column(ForeignKey("bookings.id"), index=True)
 
 
 class Gate(Base):

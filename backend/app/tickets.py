@@ -12,7 +12,7 @@ from reportlab.pdfgen import canvas
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from . import pii, qr
+from . import pii, qr, seating
 from .db import get_db
 from .models import (Booking, Enclosure, Event, EventDay, Ticket, TicketCategory,
                      User, Venue)
@@ -30,7 +30,7 @@ def _details(db: Session, t: Ticket) -> dict:
     return {"holder_name": b.buyer_name, "cnic": pii.decrypt_formatted(b.cnic_encrypted) if ev.requires_cnic else None,
             "requires_cnic": ev.requires_cnic, "gate_number": enc.gate_number, "id": t.id, "status": t.status.value, "booking_id": t.booking_id,
             "event": ev.name, "match_category": ev.category, "home_team": ev.home_team, "away_team": ev.away_team, "venue": db.get(Venue, ev.venue_id).name,
-            "starts_at": day.starts_at, "enclosure": enc.name,
+            "starts_at": day.starts_at, "enclosure": enc.name, "seat": t.seat, "seat_label": seating.label(t.seat),
             "category": inv.category_name, "qr_token": qr.make_token(t.id)}
 
 
@@ -122,6 +122,18 @@ def _draw_ticket(c, d, n, total, w, h, city):
     _label_value(c, 222, y, "ENCLOSURE", d["category"])
     _label_value(c, 36, y - 44, "GATE", f"Gate {d['gate_number']}" if d["gate_number"] else "Main Pavilion")
     _label_value(c, 222, y - 44, "TICKET", f"{n} of {total}")
+    if d["seat"]:  # assigned seat: block, row and seat in a highlighted strip
+        sy = y - 100
+        c.setFillColor(HexColor("#d8e5dc"))
+        c.roundRect(28, sy - 8, w - 56, 40, 6, stroke=0, fill=1)
+        for x, lab, val in zip((40, 160, 280), ("BLOCK", "ROW", "SEAT"), d["seat"].split("-")):
+            c.setFillColor(GREY)
+            c.setFont("Helvetica", 7.5)
+            c.drawString(x, sy + 20, lab)
+            c.setFillColor(GREEN)
+            c.setFont("Helvetica-Bold", 15)
+            c.drawString(x, sy + 2, val)
+        y -= 60
     # holder box
     by = y - 112
     c.setFillColor(SOFT)
@@ -143,7 +155,7 @@ def _draw_ticket(c, d, n, total, w, h, city):
     c.line(24, ty, w - 24, ty)
     c.setDash()
     # QR
-    qs = 150
+    qs = 150 if not d["seat"] else 132
     c.drawImage(ImageReader(io.BytesIO(qr.qr_png(d["qr_token"]))), (w - qs) / 2, ty - qs - 12, qs, qs)
     c.setFillColor(GREY)
     c.setFont("Helvetica", 8)
@@ -164,7 +176,7 @@ def pdf_filename(db: Session, booking: Booking) -> str:
 
 
 def ticket_pdf(db: Session, booking: Booking) -> bytes:
-    tickets = db.scalars(select(Ticket).where(Ticket.booking_id == booking.id).order_by(Ticket.created_at, Ticket.id)).all()
+    tickets = db.scalars(select(Ticket).where(Ticket.booking_id == booking.id).order_by(Ticket.created_at, Ticket.seat, Ticket.id)).all()
     buf = io.BytesIO()
     c = canvas.Canvas(buf, pagesize=A5)
     w, h = A5
@@ -190,7 +202,7 @@ def _own_ticket(db, ticket_id, user) -> Ticket:
 @router.get("/tickets")
 def my_tickets(db: Session = Depends(get_db), u: User = Depends(current_user)):
     rows = db.scalars(select(Ticket).join(Booking, Booking.id == Ticket.booking_id)
-                      .where(Booking.user_id == u.id)).all()
+                      .where(Booking.user_id == u.id).order_by(Ticket.created_at, Ticket.seat, Ticket.id)).all()
     return [_details(db, t) for t in rows]
 
 

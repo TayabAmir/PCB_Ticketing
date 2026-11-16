@@ -1,6 +1,7 @@
 "use client";
 import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import Select from "@/components/Select";
 import { ErrorNote, MatchFilter, StatusTag, useMatchFilter } from "@/components/admin";
 
 interface T { id: string; booking_id: string; status: string; redeemed_at: string | null }
@@ -16,7 +17,7 @@ export default function Tickets() {
       <div className="toolbar">
         <MatchFilter f={m} />
         <input className="input" style={{ width: 300 }} placeholder="Filter by full booking id" value={bk} onChange={(e) => setBk(e.target.value.trim())} />
-        <select className="input" style={{ width: "auto" }} value={status} onChange={(e) => setStatus(e.target.value)} aria-label="Status"><option value="">All statuses</option>{["issued", "redeemed", "void"].map((x) => <option key={x}>{x}</option>)}</select>
+        <Select ariaLabel="Status" width={170} value={status} onChange={setStatus} options={[{ value: "", label: "All statuses" }, ...["issued", "redeemed", "void"].map((x) => ({ value: x, label: x[0].toUpperCase() + x.slice(1) }))]} />
         <span className="muted small">{d?.total ?? 0} tickets</span>
       </div>
       <div className="card"><table className="t"><thead><tr><th>Ticket</th><th>Booking</th><th>Status</th><th>Used at</th><th></th></tr></thead><tbody>

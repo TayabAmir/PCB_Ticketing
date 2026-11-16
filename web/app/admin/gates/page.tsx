@@ -1,6 +1,7 @@
 "use client";
 import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
+import Select from "@/components/Select";
 import { Card, ErrorNote, StatusTag, useAdminEvents } from "@/components/admin";
 
 interface Gate { id: string; number: number | null; name: string; online: boolean }
@@ -45,11 +46,11 @@ export default function GatesStaff() {
             <tr key={o.id}>
               <td><b>{o.full_name || o.email}</b><div className="small muted">{o.email}</div></td>
               <td>{gateName(o.gate_id)}</td><td className="small">{dayName(o.event_day_id)}</td>
-              <td><div style={{ display: "flex", gap: 6, flexWrap: "wrap" }}>
-                <select className="input" style={{ width: "auto" }} aria-label={`Gate for ${o.email}`} value={p.gate} onChange={(e) => setPick({ ...pick, [o.id]: { ...p, gate: e.target.value } })}><option value="">Gate…</option>{gates.map((g) => <option key={g.id} value={g.id}>{g.name}</option>)}</select>
-                <select className="input" style={{ width: "auto", maxWidth: 220 }} aria-label={`Match day for ${o.email}`} value={p.day} onChange={(e) => setPick({ ...pick, [o.id]: { ...p, day: e.target.value } })}><option value="">Match day…</option>{days.map((d) => <option key={d.id} value={d.id}>{d.label}</option>)}</select>
+              <td><div className="row-actions">
+                <Select ariaLabel={`Gate for ${o.email}`} width={150} placeholder="Gate" value={p.gate} onChange={(v) => setPick({ ...pick, [o.id]: { ...p, gate: v } })} options={gates.map((g) => ({ value: g.id, label: g.name }))} />
+                <Select ariaLabel={`Match day for ${o.email}`} width={240} placeholder="Match day" searchable value={p.day} onChange={(v) => setPick({ ...pick, [o.id]: { ...p, day: v } })} options={days.map((d) => ({ value: d.id, label: d.label }))} />
                 <button className="btn btn-primary btn-sm" onClick={() => assign(o)}>{o.gate_id ? "Update" : "Assign"}</button>
-                {o.gate_id && <button className="btn btn-outline btn-sm" onClick={() => run(() => api(`/admin/gate-assignments/${o.id}`, { method: "DELETE" }), `${o.email} unassigned.`)}>Unassign</button>}
+                {o.gate_id && <button className="btn btn-text-danger btn-sm" onClick={() => run(() => api(`/admin/gate-assignments/${o.id}`, { method: "DELETE" }), `${o.email} unassigned.`)}>Unassign</button>}
               </div></td>
             </tr>); })}
           {ops.length === 0 && <tr><td colSpan={4} className="muted">{loaded ? "No gate operators yet. Create one below." : "Loading…"}</td></tr>}

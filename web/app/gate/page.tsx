@@ -6,7 +6,7 @@ import { useAuth } from "@/components/AuthProvider";
 import { fmtTime } from "@/lib/format";
 
 interface GateInfo { gate_id: string; gate: string; gate_number: number | null; event: string; event_day_id: string; requires_cnic: boolean; entered: number }
-interface ScanResult { result: "admitted" | "duplicate" | "invalid" | "wrong_day" | "void"; message?: string; holder_name?: string | null; cnic?: string | null; first_entry_at?: string | null; first_gate_id?: string | null }
+interface ScanResult { result: "admitted" | "duplicate" | "invalid" | "wrong_day" | "void"; message?: string; holder_name?: string | null; seat_label?: string | null; cnic?: string | null; first_entry_at?: string | null; first_gate_id?: string | null }
 
 const LOOK: Record<ScanResult["result"], { bg: string; icon: string; title: string; sub: string }> = {
   admitted: { bg: "#1e7a3c", icon: "✓", title: "ADMIT", sub: "" },
@@ -97,6 +97,7 @@ export default function Gate() {
           {L.sub && <div style={{ fontSize: 18, marginTop: 8 }}>{L.sub}</div>}
           {result.result === "duplicate" && result.first_entry_at && <div style={{ marginTop: 4, opacity: 0.9 }}>First entry {fmtTime(result.first_entry_at)}</div>}
           {result.holder_name && <div className="name">{result.holder_name}</div>}
+          {result.seat_label && <div style={{ fontSize: 16, marginTop: 6, opacity: 0.95 }}>{result.seat_label}</div>}
           {result.cnic && <div className="cnic">{result.cnic}</div>}
         </div>
         <div className="next"><button className="btn btn-primary" style={{ width: "100%", padding: 16, fontSize: 16 }} autoFocus onClick={next}>Scan next</button></div>

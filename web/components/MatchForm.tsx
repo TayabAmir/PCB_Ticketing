@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { ErrorNote } from "@/components/admin";
+import Select from "@/components/Select";
 import { Flag } from "@/components/Flag";
 import { FORMATS, TEAMS, matchTitle, ordinal } from "@/lib/teams";
 
@@ -121,10 +122,10 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
           <div className="tabs" style={{ margin: 0 }}>{(["men", "women"] as const).map((c) => <button key={c} type="button" className={`tab${category === c ? " on" : ""}`} aria-pressed={category === c} onClick={() => { setCategory(c); if (editing) setTitleEdited(false); }}>{c === "men" ? "Men" : "Women"}</button>)}</div>
         </div>
         <div className="formgrid">
-          <label className="field"><span>Format</span><select className="input" value={format} onChange={(e) => { setFormat(e.target.value); if (editing) setTitleEdited(false); }}>{FORMATS.map((f) => <option key={f.value} value={f.value}>{f.label}</option>)}</select></label>
-          <label className="field"><span>Match number (optional)</span><select className="input" value={number ?? ""} onChange={(e) => { setNumber(e.target.value ? Number(e.target.value) : null); if (editing) setTitleEdited(false); }}><option value="">None</option>{[1, 2, 3, 4, 5].map((n) => <option key={n} value={n}>{ordinal(n)} {FORMATS.find((f) => f.value === format)?.label}</option>)}</select></label>
-          <div className="field"><span>Home team</span><div className="withflag"><Flag code={home} size={28} /><select className="input" aria-label="Home team" value={home} onChange={(e) => { setHome(e.target.value); if (editing) setTitleEdited(false); }}><option value="">Select team</option>{TEAMS.map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></div></div>
-          <div className="field"><span>Opponent</span><div className="withflag"><Flag code={away} size={28} /><select className="input" aria-label="Opponent" value={away} onChange={(e) => { setAway(e.target.value); if (editing) setTitleEdited(false); }}><option value="">Select team</option>{TEAMS.filter((t) => t.code !== home).map((t) => <option key={t.code} value={t.code}>{t.name}</option>)}</select></div></div>
+          <div className="field"><span>Format</span><Select ariaLabel="Format" value={format} onChange={(v) => { setFormat(v); if (editing) setTitleEdited(false); }} options={FORMATS.map((f) => ({ value: f.value, label: f.label }))} /></div>
+          <div className="field"><span>Match number (optional)</span><Select ariaLabel="Match number" searchable={false} value={number ? String(number) : ""} onChange={(v) => { setNumber(v ? Number(v) : null); if (editing) setTitleEdited(false); }} options={[{ value: "", label: "None" }, ...[1, 2, 3, 4, 5].map((n) => ({ value: String(n), label: `${ordinal(n)} ${FORMATS.find((f) => f.value === format)?.label ?? ""}` }))]} /></div>
+          <div className="field"><span>Home team</span><Select ariaLabel="Home team" placeholder="Select team" value={home} onChange={(v) => { setHome(v); if (editing) setTitleEdited(false); }} options={TEAMS.map((t) => ({ value: t.code, label: t.name, icon: <Flag code={t.code} size={20} /> }))} /></div>
+          <div className="field"><span>Opponent</span><Select ariaLabel="Opponent" placeholder="Select team" value={away} onChange={(v) => { setAway(v); if (editing) setTitleEdited(false); }} options={TEAMS.filter((t) => t.code !== home).map((t) => ({ value: t.code, label: t.name, icon: <Flag code={t.code} size={20} /> }))} /></div>
         </div>
         <label className="field"><span>Series / tour (optional)</span><input className="input" value={series} onChange={(e) => setSeries(e.target.value)} placeholder="England tour of Pakistan 2026" /></label>
         <label className="field"><span>Match title (shown to fans)</span><input className="input" value={name} onChange={(e) => { setName(e.target.value); setTitleEdited(true); }} />{titleEdited && <button type="button" className="btn btn-outline btn-sm" style={{ marginTop: 6 }} onClick={() => setTitleEdited(false)}>Reset to automatic title</button>}</label>
@@ -132,7 +133,7 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
 
       <section className="card sect">
         <h3>Schedule</h3>
-        <label className="field" style={{ maxWidth: 320 }}><span>Venue</span><select className="input" disabled={editing} value={venueId} onChange={(e) => setVenueId(e.target.value)}>{venues.map((v) => <option key={v.id} value={v.id}>{v.name}</option>)}</select></label>
+        <div className="field" style={{ maxWidth: 320 }}><span>Venue</span><Select ariaLabel="Venue" disabled={editing} value={venueId} onChange={setVenueId} options={venues.map((v) => ({ value: v.id, label: v.name }))} /></div>
         <div className="small muted" style={{ marginBottom: 6 }}>Match days (start time, Pakistan time)</div>
         {days.map((d, i) => <div key={i} style={{ display: "flex", gap: 8, marginBottom: 8, flexWrap: "wrap" }}>
           <input className="input" style={{ maxWidth: 260 }} type="datetime-local" aria-label={`Day ${i + 1}`} value={d} onChange={(e) => setDays(days.map((x, j) => (j === i ? e.target.value : x)))} />

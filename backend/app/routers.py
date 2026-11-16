@@ -6,11 +6,11 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from . import services
+from . import seating, services
 from .config import settings
 from .db import get_db
 from .models import (Booking, BookingItem, BookingStatus, CnicClaim, Enclosure, Event, EventDay,
-                     GateAssignment, Role, ScanLog, TicketCategory, User, Venue)
+                     GateAssignment, Role, ScanLog, SeatHold, TicketCategory, User, Venue)
 from .ratelimit import by_ip, check
 from .security import (current_user, hash_password, make_token, require_roles,
                        verify_password)
@@ -437,6 +437,29 @@ def availability(day_id: str, db: Session = Depends(get_db)):
              "available": r.capacity - r.sold - r.reserved} for r in rows]
 
 
+@router.get("/event-days/{day_id}/stands/{code}/seats", dependencies=[by_ip("public", "rate_public_per_min")])
+def seat_map(day_id: str, code: str, db: Session = Depends(get_db)):
+    """Blocks, rows and taken seats of one stand for one match day (seat ids inside a block are 'ROW-NUMBER')."""
+    row = db.execute(select(TicketCategory, Enclosure, Event)
+                     .join(Enclosure, Enclosure.id == TicketCategory.enclosure_id)
+                     .join(EventDay, EventDay.id == TicketCategory.event_day_id)
+                     .join(Event, Event.id == EventDay.event_id)
+                     .where(TicketCategory.event_day_id == day_id, Enclosure.code == code)).first()
+    if not row or not row[2].published:
+        raise HTTPException(404, "Stand not found")
+    inv, enc, _ = row
+    taken: dict = {}
+    for x in db.scalars(select(SeatHold.seat).where(SeatHold.inventory_id == inv.id)):
+        b, rest = x.split("-", 1)
+        taken.setdefault(b, []).append(rest)
+    blocks = seating.layout(enc.capacity)
+    return {"inventory_id": inv.id, "stand_code": enc.code, "stand_name": enc.name,
+            "price_pkr": inv.price_pkr, "available": inv.capacity - inv.sold - inv.reserved,
+            "tiers": max(t for _, t, _, _ in blocks) + 1, "cols": max(c for _, _, c, _ in blocks) + 1,
+            "blocks": [{"code": b, "tier": t, "col": c, "rows": [{"label": r, "seats": n} for r, n in rows],
+                        "taken": taken.get(b, [])} for b, t, c, rows in blocks]}
+
+
 @router.get("/events/{event_id}", dependencies=[by_ip("public", "rate_public_per_min")])
 def event_detail(event_id: str, db: Session = Depends(get_db)):
     e = db.get(Event, event_id)
@@ -466,33 +489,44 @@ def admin_venues(db: Session = Depends(get_db), a: User = Depends(admin)):
             for v in db.scalars(select(Venue))]
 
 
+def _with_event(db: Session, bookings: list) -> list:
+    """Booking rows plus what and where: each line's stand and the match (one query for all bookings)."""
+    ids = {i.inventory_id for b in bookings for i in b.items}
+    rows = db.execute(select(TicketCategory, EventDay, Event, Enclosure, Venue)
+                      .join(EventDay, EventDay.id == TicketCategory.event_day_id)
+                      .join(Event, Event.id == EventDay.event_id)
+                      .join(Enclosure, Enclosure.id == TicketCategory.enclosure_id)
+                      .join(Venue, Venue.id == Event.venue_id)
+                      .where(TicketCategory.id.in_(ids))).all() if ids else []
+    info = {t.id: (d, e, enc, v) for t, d, e, enc, v in rows}
+    out = []
+    for b in bookings:
+        o = _booking_out(b)
+        for it in o["items"]:
+            if it["inventory_id"] in info:
+                it["enclosure"] = info[it["inventory_id"]][2].name
+        first = next((info[i.inventory_id] for i in b.items if i.inventory_id in info), None)
+        if first:
+            d, e, _, v = first
+            o["event"] = {"name": e.name, "home_team": e.home_team, "away_team": e.away_team, "category": e.category,
+                          "starts_at": d.starts_at, "venue": v.name}
+        out.append(o)
+    return out
+
+
 @router.get("/bookings/{booking_id}")
 def get_booking(booking_id: str, db: Session = Depends(get_db), u: User = Depends(current_user)):
     b = db.get(Booking, booking_id)
     if not b or b.user_id != u.id:
         raise HTTPException(404, "Booking not found")
-    out = _booking_out(b)
-    # order summary for the payment screen: what and where each line is
-    rows = db.execute(select(TicketCategory, EventDay, Event, Enclosure)
-                      .join(EventDay, EventDay.id == TicketCategory.event_day_id)
-                      .join(Event, Event.id == EventDay.event_id)
-                      .join(Enclosure, Enclosure.id == TicketCategory.enclosure_id)
-                      .where(TicketCategory.id.in_([i.inventory_id for i in b.items]))).all()
-    info = {t.id: (t, d, e, enc) for t, d, e, enc in rows}
-    for it in out["items"]:
-        t, d, e, enc = info[it["inventory_id"]]
-        it["enclosure"] = enc.name
-    if rows:
-        _, d, e, _ = rows[0]
-        out["event"] = {"name": e.name, "home_team": e.home_team, "away_team": e.away_team, "category": e.category,
-                        "starts_at": d.starts_at, "venue": db.get(Venue, e.venue_id).name}
-    return out
+    return _with_event(db, [b])[0]
 
 
 # ---------- bookings ----------
 class BookingLine(BaseModel):
     inventory_id: str
     quantity: int
+    seats: Optional[list[str]] = None  # chosen seats, e.g. ["A2-F-12"]; picked automatically when left out
 
 
 class BookingIn(BaseModel):
@@ -505,14 +539,15 @@ def _booking_out(b: Booking):
     return {"id": b.id, "status": b.status.value, "total_pkr": b.total_pkr,
             "expires_at": b.expires_at,
             "items": [{"inventory_id": i.inventory_id, "quantity": i.quantity,
-                       "unit_price_pkr": i.unit_price_pkr} for i in b.items]}
+                       "unit_price_pkr": i.unit_price_pkr} for i in b.items],
+            "seats": [h.seat for h in sorted(b.seat_holds, key=lambda h: h.seat)]}
 
 
 @router.post("/bookings")
 def create_booking(body: BookingIn, idempotency_key: Optional[str] = Header(None),
                    db: Session = Depends(get_db), u: User = Depends(current_user)):
     check(f"book:{u.id}", settings.rate_booking_per_min)
-    b = services.reserve(db, u.id, [(i.inventory_id, i.quantity) for i in body.items],
+    b = services.reserve(db, u.id, [(i.inventory_id, i.quantity, i.seats) for i in body.items],
                          idempotency_key, buyer_name=body.buyer_name or u.full_name, cnic=body.cnic)
     return _booking_out(b)
 
@@ -521,7 +556,7 @@ def create_booking(body: BookingIn, idempotency_key: Optional[str] = Header(None
 def my_bookings(db: Session = Depends(get_db), u: User = Depends(current_user)):
     rows = db.scalars(select(Booking).where(Booking.user_id == u.id)
                       .order_by(Booking.created_at.desc())).all()
-    return [_booking_out(b) for b in rows]
+    return _with_event(db, rows)
 
 
 @router.post("/bookings/{booking_id}/cancel")

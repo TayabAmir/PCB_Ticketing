@@ -1,5 +1,5 @@
 "use client";
-import { useMemo } from "react";
+import { useEffect, useMemo, useRef, useState } from "react";
 import type { Availability } from "@/lib/types";
 
 export const CAT_COLOR: Record<string, string> = { vvip: "#F2D23C", vip: "#2F6FB8", premium: "#2E8B3E", first: "#D63A32", general: "#E8923A", pavilion: "#BDBDBD" };
@@ -40,6 +40,23 @@ function arc(a0: number, a1: number, ra: number, rb: number) {
 // Largest font size (up to max) at which the widest line still fits in `avail` px.
 const fitFs = (lines: string[], avail: number, max: number, min = 4) => Math.max(min, Math.min(max, avail / (Math.max(...lines.map((l) => l.length)) * 0.68)));
 const arcAvail = (ra: number, rb: number, a0: number, a1: number) => ((ra + rb) / 2) * ((a1 - a0) * Math.PI / 180) - 4;
+// Rough width of a line in em for Inter semibold (wide m/w, narrow i/l/punctuation), so long names aren't over-shrunk.
+const textEm = (t: string) => [...t].reduce((w, c) => w + (/[mwMW]/.test(c) ? 0.86 : /[ijlI.,'\s]/.test(c) ? 0.3 : /[frt]/.test(c) ? 0.42 : /[A-Z]/.test(c) ? 0.68 : 0.58), 0);
+// Pick one line or one word per line, whichever gives the bigger text. `along` is the room for each line's length,
+// `across` the room for the stacked lines.
+function fitName(name: string, along: number, across: number, max: number, prefix: string[] = []) {
+  const words = name.split(" ");
+  const options = words.length > 1 ? [[...prefix, name], [...prefix, ...words]] : [[...prefix, name]];
+  let best = { lines: options[0], fs: 0 };
+  for (const lines of options) {
+    const byLen = along / Math.max(...lines.map(textEm));
+    const byStack = (across - (lines.length - 1) * 1.5) / lines.length;
+    const fs = Math.min(max, byLen, byStack);
+    if (fs > best.fs + 0.3) best = { lines, fs };
+  }
+  return { lines: best.lines, fs: Math.max(4, best.fs) };
+}
+const rad = (a0: number, a1: number) => (a1 - a0) * Math.PI / 180;
 
 function Label({ a0, a1, ra, rb, lines, fill, fs, radial = false }: { a0: number; a1: number; ra: number; rb: number; lines: string[]; fill: string; fs: number; radial?: boolean }) {
   const m = (a0 + a1) / 2; const [x, y] = pt((ra + rb) / 2, m);
@@ -48,37 +65,109 @@ function Label({ a0, a1, ra, rb, lines, fill, fs, radial = false }: { a0: number
   const rot = radial ? (flip ? m + 90 : m - 90) : flip ? m + 180 : m;
   return <>{lines.map((t, i) => {
     const off = (i - (lines.length - 1) / 2) * (fs + 1.5);
-    return <text key={i} transform={`translate(${x},${y}) rotate(${rot})`} y={off} textAnchor="middle" dominantBaseline="middle" fontSize={fs} fontWeight={i === 0 ? 600 : 400} fill={fill} pointerEvents="none">{t}</text>;
+    return <text key={i} transform={`translate(${x},${y}) rotate(${rot})`} y={off} textAnchor="middle" dominantBaseline="middle" fontSize={fs} fontWeight={t === "Sold out" ? 400 : 600} fill={fill} pointerEvents="none">{t}</text>;
   })}</>;
 }
 
-export default function StadiumMap({ venue, stands, selected, onSelect }: { venue: string; stands: Availability[]; selected: string | null; onSelect: (code: string) => void }) {
+export interface BlockInfo { code: string; tier: number; col: number; free: number; total: number; picked: number }
+type View = { rot: number; cx: number; cy: number; size: number };
+const HOME: View = { rot: 0, cx: CX, cy: CY, size: 600 };
+const THIN = R0 + 26;
+const TOP_VVIP = new Set(["waqar-younis", "wasim-akram"]);
+
+/** Angles and radii of a stand (front tier is the inner ring). */
+export function standGeom(code: string) {
+  const s = SEGMENTS.find((x): x is Stand => x.kind === "stand" && x.code === code);
+  return s ? { a0: s.a0, a1: s.a1, ra: R0, rb: TOP_VVIP.has(code) ? THIN : R1, cat: s.cat } : null;
+}
+const rotPt = ([x, y]: [number, number], deg: number): [number, number] => {
+  const t = (deg * Math.PI) / 180, dx = x - CX, dy = y - CY;
+  return [CX + dx * Math.cos(t) - dy * Math.sin(t), CY + dx * Math.sin(t) + dy * Math.cos(t)];
+};
+/** Rotate the stadium so the stand sits at the bottom with the pitch above it, and frame it. */
+function focusView(code: string): View {
+  const g = standGeom(code)!;
+  const m = (g.a0 + g.a1) / 2;
+  let rot = 180 - m; rot = ((rot + 540) % 360) - 180;
+  const pts: [number, number][] = [];
+  for (let k = 0; k <= 8; k++) { const a = g.a0 + ((g.a1 - g.a0) * k) / 8; pts.push(rotPt(pt(g.ra, a), rot), rotPt(pt(g.rb, a), rot)); }
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const [x0, x1, y1] = [Math.min(...xs), Math.max(...xs), Math.max(...ys)];
+  const y0 = Math.min(...ys) - (y1 - Math.min(...ys)) * 0.45;  // a strip of pitch above the stand for context
+  const size = Math.max(x1 - x0, y1 - y0) * 1.18;
+  return { rot, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 + size * 0.02, size };
+}
+/** Split a stand into tiers (front/back) and columns of blocks; column 1 is on the left when the stand is at the bottom. */
+function blockArc(code: string, b: BlockInfo, tiers: number, cols: number) {
+  const g = standGeom(code)!;
+  const w = (g.a1 - g.a0) / cols, gap = Math.min(0.35, w * 0.06);
+  const a1 = g.a1 - b.col * w - gap, a0 = g.a1 - (b.col + 1) * w + gap;
+  const depth = (g.rb - g.ra) / tiers;
+  return { a0, a1, ra: g.ra + b.tier * depth + (b.tier ? 0.6 : 0), rb: g.ra + (b.tier + 1) * depth - (b.tier < tiers - 1 ? 0.6 : 0) };
+}
+const ease = (t: number) => (t < 0.5 ? 4 * t * t * t : 1 - (-2 * t + 2) ** 3 / 2);
+
+export default function StadiumMap({ venue, stands, selected, onSelect, focus = null, blocks = [], onBlock }: {
+  venue: string; stands: Availability[]; selected: string | null; onSelect: (code: string) => void;
+  focus?: string | null; blocks?: BlockInfo[]; onBlock?: (code: string) => void;
+}) {
   const byCode = useMemo(() => Object.fromEntries(stands.map((s) => [s.stand_code, s])), [stands]);
   const selGate = selected ? byCode[selected]?.gate_number ?? null : null;
   const strips = SEGMENTS.filter((s): s is Strip => s.kind === "strip");
   const gates = useMemo(() => Array.from({ length: 16 }, (_, i) => {
     const n = i + 1; const s = strips.find((x) => x.gate === n)!; return { n, p: pt(R1 + 24, (s.a0 + s.a1) / 2) };
   }), [strips]);
-  const THIN = R0 + 26;
+
+  // Smooth zoom + rotate between the whole stadium and one stand (viewBox can't be animated with CSS).
+  const [view, setView] = useState<View>(HOME);
+  const [settled, setSettled] = useState(true);
+  const cur = useRef<View>(HOME);
+  useEffect(() => {
+    const to = focus && standGeom(focus) ? focusView(focus) : HOME;
+    const from = cur.current;
+    let dRot = to.rot - from.rot; dRot = ((dRot + 540) % 360) - 180;
+    const reduce = typeof window !== "undefined" && window.matchMedia("(prefers-reduced-motion: reduce)").matches;
+    const dur = reduce ? 0 : 750; const t0 = performance.now(); let raf = 0;
+    setSettled(false);
+    const step = (now: number) => {
+      const k = dur ? ease(Math.min(1, (now - t0) / dur)) : 1;
+      const v = { rot: from.rot + dRot * k, cx: from.cx + (to.cx - from.cx) * k, cy: from.cy + (to.cy - from.cy) * k, size: from.size * Math.pow(to.size / from.size, k) };
+      cur.current = v; setView(v);
+      if (k < 1) raf = requestAnimationFrame(step); else { cur.current = to; setView(to); setSettled(true); }
+    };
+    raf = requestAnimationFrame(step);
+    return () => cancelAnimationFrame(raf);
+  }, [focus]);
+
+  const tiers = blocks.length ? Math.max(...blocks.map((b) => b.tier)) + 1 : 1;
+  const cols = blocks.length ? Math.max(...blocks.map((b) => b.col)) + 1 : 1;
+  // Block labels are in map units; on narrow screens make them a bit larger so they stay readable.
+  const svgRef = useRef<SVGSVGElement>(null);
+  const [px, setPx] = useState(600);
+  useEffect(() => {
+    const el = svgRef.current; if (!el) return;
+    const ro = new ResizeObserver(([e]) => setPx(e.contentRect.width || 600)); ro.observe(el);
+    return () => ro.disconnect();
+  }, []);
+  const fs = (view.size / 28) * Math.min(1.6, Math.max(1, 560 / px));
 
   const renderSeg = (s: Stand | Strip, i: number) => {
         if (s.kind === "strip") return (
-          <g key={i}><path d={arc(s.a0, s.a1, R0, R1)} fill="#f4f4f2" stroke="#9aa39d" strokeWidth={0.8} />
-            <Label a0={s.a0} a1={s.a1} ra={R0} rb={R1} lines={[s.name]} fill="#333" fs={fitFs([s.name], R1 - R0 - 8, 6.3)} radial /></g>);
+          <g key={i} className="strip"><path d={arc(s.a0, s.a1, R0, R1)} fill="#f4f4f2" stroke="#9aa39d" strokeWidth={0.8} />
+            <Label a0={s.a0} a1={s.a1} ra={R0} rb={R1} fill="#333" radial {...fitName(s.name, R1 - R0 - 8, ((R0 + R1) / 2) * rad(s.a0, s.a1) - 3, 8)} /></g>);
         const row = byCode[s.code];
         const out = !row || row.available <= 0;
-        const top = s.cat === "vvip" && (s.code === "waqar-younis" || s.code === "wasim-akram");
-        const rb = top ? THIN : R1;
+        const rb = TOP_VVIP.has(s.code) ? THIN : R1;
         const dark = s.cat === "vvip" || s.cat === "pavilion";
-        const lines = s.cat === "pavilion" ? ["Main", "Pavilion"] : top ? s.name.split(" ") : out && row ? ["Sold out", s.name] : [s.name];
-        const fs = fitFs(lines, arcAvail(R0, rb, s.a0, s.a1) - 8, s.cat === "general" ? 7.5 : 8.5);
+        const { lines, fs } = fitName(s.name, R0 * rad(s.a0, s.a1) - 8, rb - R0 - 6, 10.5, out && row ? ["Sold out"] : []);
+        const isFocus = focus === s.code;
         return (
-          <g key={i} className={`seg${out ? " out" : ""}${selected === s.code ? " sel" : ""}`}
-             role="button" aria-label={`${s.name}${out ? ", unavailable" : ""}`} tabIndex={out ? -1 : 0}
-             onClick={() => !out && onSelect(s.code)} onKeyDown={(e) => { if (!out && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(s.code); } }}>
+          <g key={i} className={`seg${out ? " out" : ""}${selected === s.code ? " sel" : ""}${isFocus ? " foc" : ""}`}
+             role="button" aria-label={`${s.name}${out ? ", unavailable" : ""}`} tabIndex={out || isFocus ? -1 : 0}
+             onClick={() => !out && !isFocus && onSelect(s.code)} onKeyDown={(e) => { if (!out && !isFocus && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(s.code); } }}>
             <title>{s.name}</title>
             <path d={arc(s.a0, s.a1, R0, rb)} fill={CAT_COLOR[s.cat]} />
-            {selected === s.code && <>
+            {selected === s.code && !focus && <>
               {/* Selection ring drawn inside the stand's own outline (clipped), so nothing next to it can cover it. */}
               <clipPath id={`clip-${s.code}`}><path d={arc(s.a0, s.a1, R0, rb)} /></clipPath>
               <path d={arc(s.a0, s.a1, R0, rb)} clipPath={`url(#clip-${s.code})`} pointerEvents="none" style={{ fill: "none", stroke: "var(--g900)", strokeWidth: 7, strokeLinejoin: "miter" }} />
@@ -87,36 +176,69 @@ export default function StadiumMap({ venue, stands, selected, onSelect }: { venu
           </g>);
   };
 
+  const fg = focus ? standGeom(focus) : null;
+  const vb = `${view.cx - view.size / 2} ${view.cy - view.size / 2} ${view.size} ${view.size}`;
   return (
-    <svg viewBox="0 0 600 600" role="img" aria-label={`${venue} stand map`} style={{ width: "100%", maxWidth: 640, height: "auto", display: "block", margin: "0 auto" }}>
-      <defs><clipPath id="pitch"><circle cx={CX} cy={CY} r={172} /></clipPath></defs>
-      <circle cx={CX} cy={CY} r={174} fill="#4f9a4a" />
-      <g clipPath="url(#pitch)">{Array.from({ length: 14 }, (_, b) => <rect key={b} x={128 + b * 24.6} y={120} width={24.6} height={360} fill={b % 2 ? "#58a352" : "#4a9145"} />)}</g>
-      <circle cx={CX} cy={CY} r={172} fill="none" stroke="#3f8a3d" strokeWidth={2} />
-      <rect x={236} y={214} width={128} height={172} rx={22} fill="none" stroke="#8fc686" />
-      <rect x={288} y={262} width={24} height={76} fill="#c9b79c" />
-      <text x={300} y={168} textAnchor="middle" fontSize={26} fontWeight={600} fill="#fff">GADDAFI</text>
-      <text x={300} y={196} textAnchor="middle" fontSize={26} fontWeight={600} fill="#fff">STADIUM</text>
-      <text x={300} y={450} textAnchor="middle" fontSize={24} fontWeight={600} fill="#fff">LAHORE</text>
+    <svg ref={svgRef} viewBox={vb} role="img" aria-label={focus ? `${byCode[focus]?.stand_name ?? ""} stand, blocks` : `${venue} stand map`} className={`smap${focus ? " focus" : ""}${settled ? " settled" : ""}`}
+      style={{ width: "100%", maxWidth: 640, height: "auto", display: "block", margin: "0 auto" }}>
+      <g className="rotg" transform={`rotate(${view.rot} ${CX} ${CY})`}>
+        <defs><clipPath id="pitch"><circle cx={CX} cy={CY} r={172} /></clipPath></defs>
+        <circle cx={CX} cy={CY} r={174} fill="#4f9a4a" />
+        <g clipPath="url(#pitch)">{Array.from({ length: 14 }, (_, b) => <rect key={b} x={128 + b * 24.6} y={120} width={24.6} height={360} fill={b % 2 ? "#58a352" : "#4a9145"} />)}</g>
+        <circle cx={CX} cy={CY} r={172} fill="none" stroke="#3f8a3d" strokeWidth={2} />
+        <rect x={236} y={214} width={128} height={172} rx={22} fill="none" stroke="#8fc686" />
+        <rect x={288} y={262} width={24} height={76} fill="#c9b79c" />
+        <g className="pitch-t">
+          <text x={300} y={168} textAnchor="middle" fontSize={26} fontWeight={600} fill="#fff">GADDAFI</text>
+          <text x={300} y={196} textAnchor="middle" fontSize={26} fontWeight={600} fill="#fff">STADIUM</text>
+          <text x={300} y={450} textAnchor="middle" fontSize={24} fontWeight={600} fill="#fff">LAHORE</text>
+        </g>
 
-      {SEGMENTS.map((s, i) => (s.kind === "stand" && s.code === selected ? null : renderSeg(s, i)))}
+        {SEGMENTS.map((s, i) => (s.kind === "stand" && s.code === selected ? null : renderSeg(s, i)))}
 
-      <g>
-        {[[343, 355], [5, 17], [355, 365]].map(([a, b], i) => <path key={i} d={arc(a, b, R0 + 26, R0 + 40)} fill="#bdbdbd" stroke="#fff" />)}
-        <Label a0={343} a1={355} ra={R0 + 26} rb={R0 + 40} lines={["Gallery 2"]} fill="#333" fs={fitFs(["Gallery 2"], arcAvail(R0 + 26, R0 + 40, 343, 355), 6.2)} />
-        <Label a0={5} a1={17} ra={R0 + 26} rb={R0 + 40} lines={["Gallery 1"]} fill="#333" fs={fitFs(["Gallery 1"], arcAvail(R0 + 26, R0 + 40, 5, 17), 6.2)} />
-        <Label a0={355} a1={365} ra={R0 + 26} rb={R0 + 40} lines={["VVIP"]} fill="#222" fs={7.5} />
-        {([[343, 354, "Entrance A"], [354, 366, "Far End Pavilion"], [6, 17, "Entrance B"]] as [number, number, string][]).map(([a, b, t]) => (
-          <g key={t}><path d={arc(a, b, R0 + 40, R1)} fill="#f4f4f2" stroke="#9aa39d" strokeWidth={0.8} /><Label a0={a} a1={b} ra={R0 + 40} rb={R1} lines={[t]} fill="#333" fs={fitFs([t], arcAvail(R0 + 40, R1, a, b), 5.6)} /></g>))}
+        <g className="gal">
+          {[[343, 355], [5, 17], [355, 365]].map(([a, b], i) => <path key={i} d={arc(a, b, R0 + 26, R0 + 40)} fill="#bdbdbd" stroke="#fff" />)}
+          <Label a0={343} a1={355} ra={R0 + 26} rb={R0 + 40} lines={["Gallery 2"]} fill="#333" fs={fitFs(["Gallery 2"], arcAvail(R0 + 26, R0 + 40, 343, 355), 6.2)} />
+          <Label a0={5} a1={17} ra={R0 + 26} rb={R0 + 40} lines={["Gallery 1"]} fill="#333" fs={fitFs(["Gallery 1"], arcAvail(R0 + 26, R0 + 40, 5, 17), 6.2)} />
+          <Label a0={355} a1={365} ra={R0 + 26} rb={R0 + 40} lines={["VVIP"]} fill="#222" fs={7.5} />
+          {([[343, 354, "Entrance A"], [354, 366, "Far End Pavilion"], [6, 17, "Entrance B"]] as [number, number, string][]).map(([a, b, t]) => (
+            <g key={t}><path d={arc(a, b, R0 + 40, R1)} fill="#f4f4f2" stroke="#9aa39d" strokeWidth={0.8} /><Label a0={a} a1={b} ra={R0 + 40} rb={R1} lines={[t]} fill="#333" fs={fitFs([t], arcAvail(R0 + 40, R1, a, b), 5.6)} /></g>))}
+        </g>
+
+        {SEGMENTS.map((s, i) => (s.kind === "stand" && s.code === selected ? renderSeg(s, i) : null))}
+
+        {focus && fg && blocks.map((b) => {
+          const g = blockArc(focus, b, tiers, cols); const out = b.free <= 0;
+          return (
+            <path key={b.code} d={arc(g.a0, g.a1, g.ra, g.rb)} className={`blk${out ? " out" : ""}${b.picked ? " picked" : ""}`}
+              fill={out ? "#cfd3d0" : CAT_COLOR[fg.cat]} role="button" tabIndex={out ? -1 : 0}
+              aria-label={`Block ${b.code}, ${out ? "sold out" : `${b.free} seats left`}`}
+              onClick={() => !out && onBlock?.(b.code)} onKeyDown={(e) => { if (!out && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onBlock?.(b.code); } }}>
+              <title>{`Block ${b.code} · ${out ? "sold out" : `${b.free} seats left`}`}</title></path>);
+        })}
+
+        <g className="gates">
+          {gates.map(({ n, p }) => (
+            <g key={n} className={`gate${selGate === n ? " on" : ""}`} aria-hidden="true">
+              <circle cx={p[0]} cy={p[1]} r={12} />
+              <text x={p[0]} y={p[1]} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600} fill="#fff">{n}</text>
+            </g>))}
+        </g>
       </g>
 
-      {SEGMENTS.map((s, i) => (s.kind === "stand" && s.code === selected ? renderSeg(s, i) : null))}
-
-      {gates.map(({ n, p }) => (
-        <g key={n} className={`gate${selGate === n ? " on" : ""}`} aria-hidden="true">
-          <circle cx={p[0]} cy={p[1]} r={12} />
-          <text x={p[0]} y={p[1]} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600} fill="#fff">{n}</text>
-        </g>))}
+      {focus && fg && <g className="blk-labels" aria-hidden="true">
+        {blocks.map((b) => {
+          const g = blockArc(focus, b, tiers, cols);
+          const [x, y] = rotPt(pt((g.ra + g.rb) / 2, (g.a0 + g.a1) / 2), view.rot);
+          const dark = fg.cat === "vvip" || fg.cat === "pavilion" || b.free <= 0;
+          return <g key={b.code} fill={dark ? "#2b2a1a" : "#fff"} pointerEvents="none">
+            <text x={x} y={y - fs * 0.15} textAnchor="middle" fontSize={fs} fontWeight={700}>{b.code}</text>
+            <text x={x} y={y + fs * 0.95} textAnchor="middle" fontSize={fs * 0.56} fontWeight={500}>{(() => { const full = b.free <= 0 ? "Sold out" : b.picked ? `${b.picked} picked` : `${b.free} left`;
+              const room = ((g.ra + g.rb) / 2) * rad(g.a0, g.a1) * 0.9;  // block width in map units
+              return full.length * fs * 0.56 * 0.56 <= room ? full : b.free <= 0 ? "Full" : b.picked ? `✓${b.picked}` : String(b.free); })()}</text>
+          </g>;
+        })}
+      </g>}
     </svg>
   );
 }

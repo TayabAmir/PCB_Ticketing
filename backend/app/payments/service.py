@@ -127,6 +127,7 @@ def decide_refund(db: Session, refund: RefundRequest, approve: bool) -> RefundRe
     tx.status = PaymentStatus.refunded
     booking.status = BookingStatus.refunded
     services.release_cnic(db, booking.id)
+    services.release_seats(db, booking.id)  # the seats can be sold again
     for it in booking.items:  # return seats to inventory
         db.execute(update(TicketCategory).where(TicketCategory.id == it.inventory_id)
                    .values(sold=TicketCategory.sold - it.quantity))

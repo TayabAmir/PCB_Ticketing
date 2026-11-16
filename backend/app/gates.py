@@ -7,7 +7,7 @@ from sqlalchemy import func, select, update
 from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
-from . import pii, qr, services
+from . import pii, qr, seating, services
 from .db import get_db
 from .models import (Booking, Event, EventDay, Gate, GateAssignment, Role, ScanLog, Ticket,
                      TicketRedemption, TicketStatus, User, Venue, now)
@@ -126,7 +126,7 @@ def _holder(db: Session, t: Ticket) -> dict:
     """Name (and CNIC for ID-verified matches) so the operator can compare with the person's ID card."""
     b = db.get(Booking, t.booking_id)
     ev = db.get(Event, db.get(EventDay, t.event_day_id).event_id)
-    return {"holder_name": b.buyer_name or None, "requires_cnic": ev.requires_cnic,
+    return {"holder_name": b.buyer_name or None, "requires_cnic": ev.requires_cnic, "seat_label": seating.label(t.seat) or None,
             "cnic": pii.decrypt_formatted(b.cnic_encrypted) if ev.requires_cnic else None}
 
 

@@ -24,6 +24,7 @@ export default function TicketStub({ t, index, total }: { t: Ticket; index: numb
       <div className="g2">
         <div><small>STAND</small><b>{t.enclosure}</b></div><div><small>ENCLOSURE</small><b>{t.category}</b></div>
         <div><small>GATE</small><b>{t.gate_number ? `Gate ${t.gate_number}` : "Main Pavilion"}</b></div><div><small>TICKET</small><b>{index} of {total}</b></div>
+        {t.seat && <div className="seatbar">{t.seat.split("-").map((v, i) => <div key={i}><small>{["BLOCK", "ROW", "SEAT"][i]}</small><b>{v}</b></div>)}</div>}
       </div>
       <div className="id">
         {t.requires_cnic ? <>
