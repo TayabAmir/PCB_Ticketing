@@ -19,8 +19,8 @@ export default async function Home() {
       <section className="hero">
         <div className="container">
           <div className="eyebrow">{(site?.org_name ?? "Pakistan Cricket Board").toUpperCase()}</div>
-          <h1>Official match tickets</h1>
-          <div className="meta" style={{ maxWidth: 640 }}>The only official way to buy tickets for international cricket{place ? ` at ${place}` : ""}. Safe payment, verified tickets, faster entry.</div>
+          <h1>Match tickets</h1>
+          <div className="meta" style={{ maxWidth: 640 }}>Buy tickets for international cricket{place ? ` at ${place}` : ""}. Safe payment, verified tickets, faster entry.</div>
           <ol className="steps">
             {steps(site?.venue ?? "").map((s) => <li key={s.n}><span className="num">{s.n}</span><div><b>{s.t}</b><div className="small">{s.d}</div></div></li>)}
           </ol>

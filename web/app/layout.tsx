@@ -13,7 +13,7 @@ export async function generateMetadata(): Promise<Metadata> {
   const site = await serverApi<SiteInfo>("/site");
   return {
     title: site?.site_name ?? "Pakistan Cricket Tickets",
-    description: `Official digital tickets for matches${site?.venue ? ` at ${site.venue}${site.city ? `, ${site.city}` : ""}` : ""}.`,
+    description: `Digital tickets for matches${site?.venue ? ` at ${site.venue}${site.city ? `, ${site.city}` : ""}` : ""}.`,
     manifest: "/manifest.webmanifest",
     icons: { icon: [{ url: "/pcb-logo.svg", type: "image/svg+xml" }, { url: "/icon-192.png", sizes: "192x192", type: "image/png" }], apple: "/icon-192.png" },
   };

@@ -101,7 +101,7 @@ def _draw_ticket(c, d, n, total, w, h, city):
     c.setFont("Helvetica-Bold", 9)
     c.drawString(88, h - 47, "PAKISTAN CRICKET BOARD")
     c.setFont("Helvetica", 8)
-    c.drawString(88, h - 60, "OFFICIAL MATCH TICKET")
+    c.drawString(88, h - 60, "MATCH TICKET")
     if d["home_team"] and d["away_team"]:
         _teams_row(c, d, w / 2, h - 118, w - 40)
         sub = d["event"].split(" \u00b7 ", 1)[1] if " \u00b7 " in d["event"] else ""
