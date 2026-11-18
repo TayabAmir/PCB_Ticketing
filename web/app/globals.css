@@ -478,9 +478,9 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 @media (prefers-reduced-motion:reduce){.sk,.btn.busy::before{animation-duration:3s}.fade-in{animation:none}}
 .sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}
 /* Blocks loading after a stand is picked: shimmering outlines, then the real blocks fade in */
-.smap .blk-ghosts path{fill:#e3ebe5;stroke:#fff;stroke-width:calc(2px / var(--k,1));animation:ghost 1.2s ease-in-out infinite}
-@keyframes ghost{50%{fill:#f2f6f3}}
+.smap .blk-ghosts path{fill:#d5ded8;stroke:#fff;stroke-width:calc(2px / var(--k,1));animation:ghost 1.2s ease-in-out infinite}
+@keyframes ghost{50%{fill:#eaf0ec}}
 .smap .blk-ghosts.done path{animation:none}
-.smap.settled .blk{animation:blkin .45s var(--ease) backwards}
+.smap.settled .blk,.smap.settled .blk-labels{animation:blkin .45s var(--ease) backwards}
 @keyframes blkin{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.smap .blk-ghosts path{animation-duration:3s}}

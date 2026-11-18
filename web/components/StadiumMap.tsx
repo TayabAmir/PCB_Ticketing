@@ -72,6 +72,9 @@ function Label({ a0, a1, ra, rb, lines, fill, fs, radial = false }: { a0: number
 export interface BlockInfo { code: string; tier: number; col: number; free: number; total: number; picked: number }
 type View = { rot: number; cx: number; cy: number; size: number };
 const HOME: View = { rot: 0, cx: CX, cy: CY, size: 600 };
+/** How long the block outlines show after the zoom before the real blocks appear. */
+export const GHOST_MS = 450;
+const GHOST_FILL = "#d5ded8";
 const THIN = R0 + 26;
 const TOP_VVIP = new Set(["waqar-younis", "wasim-akram"]);
 
@@ -169,7 +172,9 @@ function sceneOf(root: SVGGElement, fromFocus: string | null, toFocus: string | 
       if (cp) clip = { path: cp, m: rel(owner) };
     }
     const paint = (v: string) => (v === "none" || !v ? null : v);
-    const base = { el, m: rel(el), clip, fill: paint(cs.fill), stroke: paint(cs.stroke), sw: parseFloat(cs.strokeWidth) || 0,
+    // Use the drawn colour, not a passing CSS state: the picked stand turns white under its blocks only once the camera stops.
+    const fill = el.closest(".seg.out") && el.tagName === "path" ? "#cfd3d0" : el.getAttribute("fill") ?? cs.fill;
+    const base = { el, m: rel(el), clip, fill: paint(fill), stroke: paint(cs.stroke), sw: parseFloat(cs.strokeWidth) || 0,
       kScaled: el.matches(".seg path, .strip path, .gal path") && !(el as SVGElement).style.strokeWidth, join: (cs.strokeLinejoin as CanvasLineJoin) || "miter",
       a0: last.get(el) ?? dimFor(el, fromFocus), a1: dimFor(el, toFocus) };
     if (base.kScaled) base.sw = 1;  // these outlines are 1 screen px at any zoom
@@ -217,6 +222,12 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
   const rotRef = useRef<SVGGElement>(null);
   const canRef = useRef<HTMLCanvasElement>(null);
   const [settled, setSettled] = useState(true);
+  // After the camera stops, the grey outlines shimmer for a moment before the real blocks fade in over them.
+  const [ready, setReady] = useState(false);
+  useEffect(() => {
+    if (!settled || !focus) { setReady(false); return; }
+    const t = setTimeout(() => setReady(true), GHOST_MS); return () => clearTimeout(t);
+  }, [settled, focus]);
   const cam = useRef<{ from: View; to: View; t0: number; dur: number; raf: number; timer: number; alpha: Map<object, number>; focus: string | null }>(
     { from: HOME, to: HOME, t0: 0, dur: 0, raf: 0, timer: 0, alpha: new Map(), focus: null });
   const target = useMemo(() => (focus && standGeom(focus) ? focusView(focus) : HOME), [focus]);
@@ -242,7 +253,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
     const items = sceneOf(g, prevFocus, focus, c.alpha);
     // Zooming into a stand: grey block outlines appear as the camera arrives, so there is never an empty stand.
     if (focus && standGeom(focus)) for (const d of ghostPaths(focus, capRef.current[focus] ?? 300)) {
-      items.push({ el: {}, kind: "path", path: new Path2D(d), m: new DOMMatrix(), fill: "#e3ebe5", stroke: "#fff", sw: 2, kScaled: true,
+      items.push({ el: {}, kind: "path", path: new Path2D(d), m: new DOMMatrix(), fill: GHOST_FILL, stroke: "#fff", sw: 2, kScaled: true,
         join: "miter", a0: 0, a1: 1, delay: 0.45 });
     }
     const box = cv.parentElement!.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
@@ -343,10 +354,10 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
         {SEGMENTS.map((s, i) => (s.kind === "stand" && s.code === selected ? renderSeg(s, i) : null))}
 
         {focus && fg && settled && (  // grey outlines where the blocks go: shimmer while loading, sit under the real blocks after
-          <g className={`blk-ghosts${blocks.length ? " done" : ""}`} aria-hidden="true">
+          <g className={`blk-ghosts${ready && blocks.length ? " done" : ""}`} aria-hidden="true">
             {ghostPaths(focus, byCode[focus]?.capacity ?? 300).map((d, i) => <path key={i} d={d} style={{ animationDelay: `${(i % 5) * 0.12}s` }} />)}
           </g>)}
-        {focus && fg && blocks.map((b) => {
+        {focus && fg && ready && blocks.map((b) => {
           const g = blockArc(focus, b, tiers, cols); const out = b.free <= 0;
           return (
             <path key={b.code} data-block={b.code} d={arc(g.a0, g.a1, g.ra, g.rb)} className={`blk${out ? " out" : ""}${b.picked ? " picked" : ""}`}
@@ -363,7 +374,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
               <text x={p[0]} y={p[1]} textAnchor="middle" dominantBaseline="central" fontSize={12} fontWeight={600} fill="#fff">{n}</text>
             </g>))}
         </g>
-        {focus && fg && <g className="blk-labels" aria-hidden="true">
+        {focus && fg && ready && <g className="blk-labels" aria-hidden="true">
           {blocks.map((b) => {
             const g = blockArc(focus, b, tiers, cols);
             const [x, y] = pt((g.ra + g.rb) / 2, (g.a0 + g.a1) / 2);

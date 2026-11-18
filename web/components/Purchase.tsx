@@ -7,7 +7,7 @@ import { pkr } from "@/lib/format";
 import type { Availability, Booking, EventDetail, SeatMap, SiteInfo } from "@/lib/types";
 import { useNow } from "@/lib/useNow";
 import { useAuth } from "./AuthProvider";
-import StadiumMap, { BlockInfo, CAT_COLOR, CAT_LABEL } from "./StadiumMap";
+import StadiumMap, { BlockInfo, CAT_COLOR, CAT_LABEL, GHOST_MS } from "./StadiumMap";
 import SeatPicker from "./SeatPicker";
 
 // Seat outline colour per stand type (yellow and grey are too pale as outlines on white).
@@ -68,7 +68,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
     setSel(code); setBlock(null); setView("stand");
     try {
       const m = await loadSeats(code);
-      if (m.blocks.length === 1) setTimeout(() => openBlock(m.blocks[0].code), 680);  // small stand: straight to its seats
+      if (m.blocks.length === 1) setTimeout(() => openBlock(m.blocks[0].code), 680 + GHOST_MS + 250);  // small stand: straight to its seats
     } catch (e) { setErr((e as Error).message); }
   }
   // Block -> seats: the seat view grows out of the block that was clicked while the map zooms past it and fades
