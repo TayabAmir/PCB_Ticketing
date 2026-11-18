@@ -5,6 +5,7 @@ import type { SiteInfo } from "@/lib/types";
 import { pkr } from "@/lib/format";
 import TrendChart, { trendSummary } from "@/components/TrendChart";
 import { Card, ErrorNote, EventDayPicker, Kpi, useAdminEvents } from "@/components/admin";
+import { Sk, SkKpis, SkLines } from "@/components/Skeleton";
 
 interface Sales { rows: { category: string; capacity: number; sold: number; reserved: number; revenue_pkr: number }[]; totals: { capacity: number; sold: number; revenue_pkr: number; refunded_pkr: number } }
 interface Line { date: string; tickets: number; revenue_pkr: number }
@@ -25,11 +26,11 @@ export default function Overview() {
   const crowd = async () => {
     try { const r = await api<{ admitted: number }>("/admin/demo/crowd-entering", { method: "POST" }); setNote(`${r.admitted} more fans went through the gates. Open the Live page.`); setErr(""); } catch (e) { setErr((e as Error).message); }
   };
-  const [pending, setPending] = useState(0); const [refunds, setRefunds] = useState(0); const [err, setErr] = useState("");
+  const [pending, setPending] = useState(0); const [refunds, setRefunds] = useState(0); const [err, setErr] = useState(""); const [forId, setForId] = useState("");
   useEffect(() => {
     if (!s.eventId) return;
     Promise.all([api<Sales>(`/admin/reports/sales?event_id=${s.eventId}`), api<Line[]>(`/admin/reports/sales-timeline?event_id=${s.eventId}`), api<{ by_status: Record<string, number> }>(`/admin/payments?limit=1&event_id=${s.eventId}`), api<{ status: string }[]>(`/admin/refunds?event_id=${s.eventId}`)])
-      .then(([a, b, c, d]) => { setSales(a); setLine(b.slice(-14)); setPending(c.by_status.initiated ?? 0); setRefunds(d.filter((r) => r.status === "requested").length); })
+      .then(([a, b, c, d]) => { setForId(s.eventId); setSales(a); setLine(b.slice(-14)); setPending(c.by_status.initiated ?? 0); setRefunds(d.filter((r) => r.status === "requested").length); })
       .catch((e) => setErr(e.message));
   }, [s.eventId]);
 
@@ -44,6 +45,7 @@ export default function Overview() {
       {note && <div className="alert ok">{note}</div>}
       <ErrorNote e={err} />
       <EventDayPicker s={s} withDay={false} />
+      {!sales ? <><SkKpis /><div className="row2"><div className="card"><Sk w={220} h={16} /><Sk w={90} h={10} style={{ margin: "8px 0 20px" }} /><Sk h={200} r={8} /></div><div className="card"><Sk w={180} h={16} style={{ marginBottom: 18 }} /><SkLines n={8} /></div></div></> : <div className={forId !== s.eventId ? "stale" : "fade-in"}>
       <div className="kpis">
         <Kpi label="Revenue" value={pkr(sales?.totals.revenue_pkr ?? 0)} sub={sales?.totals.refunded_pkr ? `${pkr(sales.totals.refunded_pkr)} refunded` : undefined} />
         <Kpi label="Tickets sold" value={(sales?.totals.sold ?? 0).toLocaleString()} sub={`of ${(sales?.totals.capacity ?? 0).toLocaleString()}`} />
@@ -64,6 +66,7 @@ export default function Overview() {
             <div key={c.name} style={{ marginBottom: 8 }}><div className="small" style={{ display: "flex", justifyContent: "space-between", gap: 8, whiteSpace: "nowrap" }}><span>{c.name}</span><span className="muted">{c.sold.toLocaleString()} of {c.cap.toLocaleString()} · <b style={{ color: "var(--g900)" }}>{pct}%</b></span></div><div className="bar"><i style={{ width: `${pct}%` }} /></div></div>); })}
         </Card>
       </div>
+      </div>}
     </>
   );
 }

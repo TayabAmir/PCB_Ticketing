@@ -2,6 +2,7 @@
 import Link from "next/link";
 import { usePathname } from "next/navigation";
 import { useAuth } from "@/components/AuthProvider";
+import { Busy, Sk, SkKpis } from "@/components/Skeleton";
 
 const P: Record<string, string> = {
   overview: "M4 13h6V4H4zm10 7h6v-9h-6zM4 20h6v-4H4zm10-11h6V4h-6z",
@@ -18,7 +19,11 @@ const NAV: [string, string, string][] = [["/admin", "Overview", "overview"], ["/
 export default function AdminLayout({ children }: { children: React.ReactNode }) {
   const { me, ready } = useAuth();
   const path = usePathname();
-  if (!ready) return <main className="container section"><p className="muted">Loading…</p></main>;
+  if (!ready) return (
+    <div className="adm" aria-busy="true"><Busy label="Loading admin" />
+      <aside className="side" aria-hidden="true"><Sk w={80} h={10} style={{ margin: "6px 10px 16px" }} />{NAV.map(([h]) => <Sk key={h} w="78%" h={14} style={{ margin: "0 10px 21px" }} />)}</aside>
+      <div className="main"><Sk w={200} h={28} style={{ marginBottom: 22 }} /><SkKpis /><Sk h={260} r={12} /></div>
+    </div>);
   if (!me || (me.role !== "pcb_admin" && me.role !== "sysadmin"))
     return <main className="container section"><h1 style={{ fontSize: 22 }}>Admin</h1><p className="muted">You need an administrator account to view this area.</p><Link className="btn btn-primary" href="/login?next=/admin">Sign in</Link></main>;
   return (

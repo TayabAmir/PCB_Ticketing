@@ -3,24 +3,31 @@ import { useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import { fmtTime } from "@/lib/format";
 import { Card, ErrorNote, EventDayPicker, Kpi, StatusTag, useAdminEvents } from "@/components/admin";
+import { Busy, SkKpis, SkRows } from "@/components/Skeleton";
 
 interface Live { valid_tickets: number; inside: number; entry_per_min: number; rejected: number; rejected_by_type: Record<string, number>; gates_online: number; gates_staffed: number;
   gates: { id: string; number: number | null; name: string; entered: number; online: boolean; staffed: boolean }[]; recent: { at: string; gate: number | string; result: string; holder: string | null }[] }
 
 export default function LivePage() {
   const s = useAdminEvents();
-  const [d, setD] = useState<Live | null>(null); const [err, setErr] = useState("");
+  const [d, setD] = useState<Live | null>(null); const [err, setErr] = useState(""); const [forDay, setForDay] = useState("");
   useEffect(() => {
     if (!s.dayId) return;
-    const load = () => api<Live>(`/admin/live?event_day_id=${s.dayId}`).then((x) => { setD(x); setErr(""); }).catch((e) => setErr(e.message));
-    void load(); const t = setInterval(load, 5000); return () => clearInterval(t);
+    const day = s.dayId;
+    const load = (quiet = false) => api<Live>(`/admin/live?event_day_id=${day}`, { quiet }).then((x) => { setD(x); setForDay(day); setErr(""); }).catch((e) => setErr(e.message));
+    void load(); const t = setInterval(() => load(true), 5000); return () => clearInterval(t);
   }, [s.dayId]);
   return (
     <>
       <h1 style={{ display: "flex", alignItems: "center", gap: 10 }}>Live matchday <span className="livedot">LIVE</span></h1>
       <ErrorNote e={err} />
       <EventDayPicker s={s} />
-      {d && <>
+      {!d && !err && <><Busy label="Loading live numbers" /><SkKpis />
+        <div className="row2" aria-hidden="true">
+          <Card title="Recent scans"><table className="t"><tbody><SkRows cols={4} rows={8} /></tbody></table></Card>
+          <Card title="Entry by gate"><table className="t"><tbody><SkRows cols={3} rows={8} /></tbody></table></Card>
+        </div></>}
+      {d && <div className={forDay !== s.dayId ? "stale" : "fade-in"}>
         <div className="kpis">
           <Kpi label="Inside the ground" value={d.inside.toLocaleString()} sub={`of ${d.valid_tickets.toLocaleString()} valid tickets`} />
           <Kpi label="Entry rate" value={`${d.entry_per_min}/min`} sub="last 5 minutes" />
@@ -41,7 +48,7 @@ export default function LivePage() {
             </tbody></table>
           </Card>
         </div>
-      </>}
+      </div>}
     </>
   );
 }

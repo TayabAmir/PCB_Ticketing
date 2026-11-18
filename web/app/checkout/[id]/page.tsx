@@ -7,6 +7,7 @@ import { pkr } from "@/lib/format";
 import { fmtTime } from "@/lib/format";
 import type { Booking, PayMethod } from "@/lib/types";
 import { useAuth } from "@/components/AuthProvider";
+import { Busy, Sk, SkLines } from "@/components/Skeleton";
 
 export default function Checkout({ params }: { params: Promise<{ id: string }> }) {
   const { id } = use(params);
@@ -61,9 +62,12 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
     <main className="container" style={{ maxWidth: 940, padding: "32px 20px" }}>
       <h1 style={{ fontSize: 26, marginBottom: 16 }}>Checkout</h1>
       {err && !b && <div className="alert err" role="alert">{err}</div>}
-      {!b && !err && <p className="muted">Loading…</p>}
+      {!b && !err && <div className="pay-grid" aria-busy="true"><Busy label="Loading your booking" />
+        <div className="card" aria-hidden="true"><Sk w="70%" h={18} /><Sk w="50%" h={12} style={{ margin: "10px 0 18px" }} /><SkLines n={2} /><Sk h={1} style={{ margin: "16px 0" }} /><Sk w="40%" h={16} /></div>
+        <div className="card" aria-hidden="true"><Sk w={90} h={16} style={{ marginBottom: 14 }} />{[0, 1, 2, 3].map((i) => <Sk key={i} h={58} r={10} style={{ marginBottom: 10 }} />)}<Sk h={44} r={8} style={{ marginTop: 6 }} /></div>
+      </div>}
       {b && (
-        <div className="pay-grid">
+        <div className="pay-grid fade-in">
           <div className="card">
             <div style={{ display: "flex", justifyContent: "space-between", gap: 8 }}><b>{title}</b><span className={`tag ${b.status === "confirmed" ? "" : b.status === "pending" ? "warn" : "gray"}`}>{b.status}</span></div>
             {ev && <div className="small muted" style={{ margin: "4px 0 12px" }}>{new Date(ev.starts_at).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric" })} · {fmtTime(ev.starts_at)} · {ev.venue}</div>}
@@ -95,7 +99,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
                 ))}
               </div>
               {err && <div className="alert err" role="alert" style={{ marginTop: 12, marginBottom: 0 }}>{err}</div>}
-              <button className="btn btn-primary" style={{ width: "100%", marginTop: 12 }} onClick={pay} disabled={busy}>{busy ? "Redirecting…" : `Pay ${pkr(b.total_pkr)}`}</button>
+              <button className={`btn btn-primary${busy ? " busy" : ""}`} style={{ width: "100%", marginTop: 12 }} onClick={pay} disabled={busy}>{busy ? "Redirecting…" : `Pay ${pkr(b.total_pkr)}`}</button>
               <button className="btn btn-outline" style={{ width: "100%", marginTop: 8 }} onClick={cancel}>Cancel booking</button>
             </>}
             {(expired || b.status === "expired") && <div className="alert err" style={{ marginBottom: 0 }}>This reservation expired and the seats were released. <Link href="/">Start again</Link></div>}

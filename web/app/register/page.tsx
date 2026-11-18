@@ -25,7 +25,7 @@ function Form() {
       <label className="field"><span>Full name</span><input className="input" required autoComplete="name" value={f.full_name} onChange={set("full_name")} /></label>
       <label className="field"><span>Email</span><input className="input" type="email" required autoComplete="email" value={f.email} onChange={set("email")} /></label>
       <label className="field"><span>Password (at least 8 characters)</span><input className="input" type="password" required minLength={8} autoComplete="new-password" value={f.password} onChange={set("password")} /></label>
-      <button className="btn btn-primary" style={{ width: "100%" }} disabled={busy}>{busy ? "Creating…" : "Create account"}</button>
+      <button className={`btn btn-primary${busy ? " busy" : ""}`} style={{ width: "100%" }} disabled={busy}>{busy ? "Creating…" : "Create account"}</button>
       <p className="small muted" style={{ marginTop: 14 }}>Already registered? <Link href={`/login${next ? `?next=${encodeURIComponent(next)}` : ""}`}>Sign in</Link></p>
     </form>
   );

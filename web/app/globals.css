@@ -462,3 +462,17 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 .smap .blk.picked,.smap .blk:focus-visible{stroke-width:calc(3.5px / var(--k,1))}
 .smap .seg.foc>path:first-of-type{transition:fill .3s var(--ease)}
 .smap.focus.settled .seg.foc>path:first-of-type{fill:#fff}
+
+/* Loading: shimmer skeletons, top progress bar, busy buttons, dimmed stale content */
+.sk{display:block;background:linear-gradient(90deg,#e8efea 25%,#f4f8f5 50%,#e8efea 75%);background-size:200% 100%;animation:shimmer 1.3s linear infinite}
+.sk-lines{display:grid;gap:10px}
+.sk-row td{padding-top:15px;padding-bottom:15px}
+.loadbar{position:fixed;top:0;left:0;right:0;height:3px;z-index:1000;background:linear-gradient(90deg,#22a052,#5fd38a);transform:scaleX(0);transform-origin:0 50%;opacity:0;pointer-events:none;box-shadow:0 0 8px rgba(34,160,82,.5)}
+.btn.busy,.btn.busy[disabled]{position:relative;cursor:progress;opacity:.9}
+.btn.busy::before{content:"";width:14px;height:14px;border-radius:50%;border:2px solid currentColor;border-right-color:transparent;opacity:.85;animation:spin .7s linear infinite;flex:none}
+@keyframes spin{to{transform:rotate(360deg)}}
+.stale{opacity:.55;transition:opacity .2s;pointer-events:none}
+.fade-in{animation:fadein .25s var(--ease)}
+@keyframes fadein{from{opacity:0;transform:translateY(4px)}to{opacity:1;transform:none}}
+@media (prefers-reduced-motion:reduce){.sk,.btn.busy::before{animation-duration:3s}.fade-in{animation:none}}
+.sr-only{position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);white-space:nowrap;border:0}

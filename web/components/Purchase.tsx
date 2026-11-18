@@ -37,15 +37,15 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
   }, [dayId]);
   useEffect(() => { if (me && !name) setName(me.full_name); }, [me, name]);
 
-  const loadSeats = useCallback(async (code: string) => {
-    const m = await api<SeatMap>(`/event-days/${dayId}/stands/${code}/seats`);
+  const loadSeats = useCallback(async (code: string, quiet = false) => {
+    const m = await api<SeatMap>(`/event-days/${dayId}/stands/${code}/seats`, { quiet });
     setSeatMap((cur) => (cur && cur.stand_code !== code ? cur : m));
     return m;
   }, [dayId]);
   // Keep taken seats fresh while someone is choosing.
   useEffect(() => {
     if (!sel || view === "map") return;
-    const t = setInterval(() => { if (!document.hidden) loadSeats(sel).catch(() => {}); }, 20000);
+    const t = setInterval(() => { if (!document.hidden) loadSeats(sel, true).catch(() => {}); }, 20000);
     return () => clearInterval(t);
   }, [sel, view, loadSeats]);
 
@@ -169,7 +169,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
       {notOpen && <div className="alert warn" role="status"><b>{sale.label}.</b> {sale.state === "upcoming" ? "You can look at the stands now; booking starts when sales open." : "Booking is no longer available for this match."}</div>}
 
       <div className="buy-grid">
-        <section className="buy-map card" aria-label="Stadium map" style={{ opacity: loading ? 0.5 : 1 }}>
+        <section className={`buy-map card${loading ? " stale" : ""}`} aria-label="Stadium map" aria-busy={loading || undefined}>
           <div className="buy-map-head">
             {view === "map" ? (
               <div><h2>Choose your stand</h2><p className="small muted">{event.days.length === 1 && day ? `${fmtDate(day.starts_at)} · ` : ""}Click a coloured stand to see its blocks and seats.</p></div>
@@ -241,11 +241,11 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
                 <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
                 <span>These details are mine and I'll show this CNIC at the gate. It's stored securely and used only for entry.</span>
               </label>
-              <button className="btn btn-primary bp-cta" onClick={proceed} disabled={busy}>{busy ? "Reserving…" : "Continue to payment"}</button>
+              <button className={`btn btn-primary bp-cta${busy ? " busy" : ""}`} onClick={proceed} disabled={busy}>{busy ? "Reserving…" : "Continue to payment"}</button>
               <button type="button" className="btn btn-ghost-dark btn-sm bp-back" onClick={() => setIdentity(false)}>Back</button>
             </div>
           ) : (
-            <button className="btn btn-primary bp-cta" onClick={proceed} disabled={busy || notOpen || seats.length === 0}>
+            <button className={`btn btn-primary bp-cta${busy ? " busy" : ""}`} onClick={proceed} disabled={busy || notOpen || seats.length === 0}>
               {busy ? "Reserving…" : seats.length === 0 ? "Pick your seats" : event.requires_cnic ? "Continue" : `Continue with ${seats.length} seat${seats.length > 1 ? "s" : ""}`}</button>
           )}
           <p className="bp-hold">Seats are held for {site.reservation_minutes} minutes while you pay. Pay by card, JazzCash, Easypaisa or Raast.</p>

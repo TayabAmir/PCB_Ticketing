@@ -4,6 +4,7 @@ import jsQR from "jsqr";
 import { api } from "@/lib/api";
 import { useAuth } from "@/components/AuthProvider";
 import { fmtTime } from "@/lib/format";
+import { Busy, Sk } from "@/components/Skeleton";
 
 interface GateInfo { gate_id: string; gate: string; gate_number: number | null; event: string; event_day_id: string; requires_cnic: boolean; entered: number }
 interface ScanResult { result: "admitted" | "duplicate" | "invalid" | "wrong_day" | "void"; message?: string; holder_name?: string | null; seat_label?: string | null; cnic?: string | null; first_entry_at?: string | null; first_gate_id?: string | null }
@@ -29,7 +30,7 @@ export default function Gate() {
   useEffect(() => {
     if (!me || me.role !== "gate_operator") return;
     api<GateInfo>("/gate/me").then(setInfo).catch((e) => setErr(e.message));
-    const t = setInterval(() => { api("/gate/ping", { method: "POST" }).catch(() => {}); }, 20000);
+    const t = setInterval(() => { api("/gate/ping", { method: "POST", quiet: true }).catch(() => {}); }, 20000);
     return () => clearInterval(t);
   }, [me]);
 
@@ -80,10 +81,10 @@ export default function Gate() {
     return () => { stopped = true; cancelAnimationFrame(raf); stream?.getTracks().forEach((t) => t.stop()); };
   }, [info, result, submit]);
 
-  if (!ready) return <main className="container section"><p className="muted">Loading…</p></main>;
+  if (!ready) return <GateSkeleton />;
   if (!me || me.role !== "gate_operator") return <main className="container section"><h1 style={{ fontSize: 22 }}>Gate scanner</h1><p className="muted">Sign in with a gate operator account to use the scanner.</p><a className="btn btn-primary" href="/login?next=/gate">Sign in</a></main>;
   if (err && !info) return <main className="container section"><div className="alert err">{err}</div></main>;
-  if (!info) return <main className="container section"><p className="muted">Loading gate…</p></main>;
+  if (!info) return <GateSkeleton />;
 
   const bar = <div className="bar2"><span>{info.gate} · {info.event}</span><span>Entered {info.entered.toLocaleString()}{!result && <button onClick={logout} style={{ marginLeft: 12, background: "transparent", border: "1px solid #fff", color: "#fff", borderRadius: 6, padding: "2px 8px", fontSize: 12 }}>Sign out</button>}</span></div>;
   if (result) {
@@ -119,4 +120,12 @@ export default function Gate() {
       </div>
     </div>
   );
+}
+
+/** Placeholder for the scanner screen while sign-in and the gate details load. */
+function GateSkeleton() {
+  return (
+    <main className="container section" aria-busy="true" style={{ maxWidth: 520 }}><Busy label="Loading gate" />
+      <Sk h={40} r={8} /><Sk h="auto" r={16} style={{ aspectRatio: "1", margin: "16px 0" }} /><Sk w="60%" h={14} style={{ margin: "0 auto" }} />
+    </main>);
 }

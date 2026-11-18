@@ -8,6 +8,7 @@ import type { Booking, Ticket } from "@/lib/types";
 import { useAuth } from "@/components/AuthProvider";
 import { Matchup } from "@/components/Flag";
 import TicketStub from "@/components/TicketStub";
+import { Busy, Sk } from "@/components/Skeleton";
 
 const STATUS: Record<string, [string, string]> = {
   confirmed: ["Confirmed", ""], pending: ["Awaiting payment", "warn"], expired: ["Expired", "gray"],
@@ -67,7 +68,12 @@ export default function MyTickets() {
       <div className="container section">
         {err && <div className="alert err" role="alert">{err}</div>}
         {msg && <div className="alert ok" role="status">{msg}</div>}
-        {!bookings && !err && <div className="bk skeleton" aria-busy="true" aria-label="Loading your tickets" />}
+        {!bookings && !err && <div className="bk-list" aria-busy="true"><Busy label="Loading your tickets" />{[0, 1].map((i) => (
+          <div key={i} className="bk" aria-hidden="true">
+            <div className="bk-head"><div><Sk w="min(340px, 70%)" h={20} /><Sk w="min(260px, 55%)" h={12} style={{ marginTop: 10 }} /></div><Sk w={130} h={32} r={8} />
+              <div className="bk-facts">{[0, 1, 2, 3].map((j) => <div key={j}><Sk w={50} h={9} /><Sk w={80} h={13} style={{ marginTop: 6 }} /></div>)}</div></div>
+            <div style={{ padding: "20px 22px" }}><Sk h={150} r={12} /></div>
+          </div>))}</div>}
         {bookings && shown.length === 0 && (
           <div className="empty">
             <h2>{view === "upcoming" ? "No upcoming matches" : "No past matches"}</h2>
@@ -99,12 +105,12 @@ export default function MyTickets() {
                   <div className="bk-actions">
                     {b.status === "pending" && <Link className="btn btn-primary btn-sm" href={`/checkout/${b.id}`}>Complete payment</Link>}
                     {b.status === "confirmed" && <>
-                      <button className="btn btn-primary btn-sm" disabled={busy === `pdf${b.id}`} onClick={() => pdf(b.id)}>
-                        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14" /></svg>
+                      <button className={`btn btn-primary btn-sm${busy === `pdf${b.id}` ? " busy" : ""}`} disabled={busy === `pdf${b.id}`} onClick={() => pdf(b.id)}>
+                        {busy !== `pdf${b.id}` && <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="M12 3v12m0 0-4-4m4 4 4-4M5 21h14" /></svg>}
                         {busy === `pdf${b.id}` ? "Preparing…" : "Download PDF"}</button>
                       {refunded[b.id]
                         ? <span className="tag warn">Refund requested</span>
-                        : <button className="btn btn-ghost-dark btn-sm" disabled={busy === `ref${b.id}`} onClick={() => refund(b.id)}>Request refund</button>}
+                        : <button className={`btn btn-ghost-dark btn-sm${busy === `ref${b.id}` ? " busy" : ""}`} disabled={busy === `ref${b.id}`} onClick={() => refund(b.id)}>Request refund</button>}
                     </>}
                   </div>
                 </header>

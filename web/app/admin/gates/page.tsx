@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from "react";
 import { api } from "@/lib/api";
 import Select from "@/components/Select";
 import { Card, ErrorNote, StatusTag, useAdminEvents } from "@/components/admin";
+import { SkRows } from "@/components/Skeleton";
 
 interface Gate { id: string; number: number | null; name: string; online: boolean }
 interface Op { id: string; email: string; full_name: string; gate_id: string | null; event_day_id: string | null }
@@ -14,12 +15,12 @@ export default function GatesStaff() {
   const [pick, setPick] = useState<Record<string, { gate: string; day: string }>>({});
   const [nf, setNf] = useState({ full_name: "", email: "", password: "" });
 
-  const load = useCallback(async () => {
-    try { const [g, o] = await Promise.all([api<Gate[]>("/admin/gates"), api<Op[]>("/admin/operators")]); setGates(g); setOps(o); }
+  const load = useCallback(async (quiet = false) => {
+    try { const [g, o] = await Promise.all([api<Gate[]>("/admin/gates", { quiet }), api<Op[]>("/admin/operators", { quiet })]); setGates(g); setOps(o); }
     catch (e) { setErr((e as Error).message); }
     finally { setLoaded(true); }
   }, []);
-  useEffect(() => { void load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
+  useEffect(() => { void load(); const t = setInterval(() => load(true), 10000); return () => clearInterval(t); }, [load]);
 
   const days = s.events.flatMap((e) => e.days.map((d, i) => ({ id: d.id, label: `${e.name}${e.days.length > 1 ? ` · Day ${i + 1}` : ""} · ${new Date(d.starts_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` })));
   const gateName = (id: string | null) => { const g = gates.find((x) => x.id === id); return g ? g.name : "—"; };
@@ -53,7 +54,8 @@ export default function GatesStaff() {
                 {o.gate_id && <button className="btn btn-text-danger btn-sm" onClick={() => run(() => api(`/admin/gate-assignments/${o.id}`, { method: "DELETE" }), `${o.email} unassigned.`)}>Unassign</button>}
               </div></td>
             </tr>); })}
-          {ops.length === 0 && <tr><td colSpan={4} className="muted">{loaded ? "No gate operators yet. Create one below." : "Loading…"}</td></tr>}
+          {!loaded && <SkRows cols={4} rows={5} />}
+          {loaded && ops.length === 0 && <tr><td colSpan={4} className="muted">No gate operators yet. Create one below.</td></tr>}
         </tbody></table></div>
       </Card>
       <div className="row2" style={{ marginTop: 14 }}>
@@ -68,6 +70,7 @@ export default function GatesStaff() {
         <Card title="Gates">
           <table className="t"><thead><tr><th>Gate</th><th>Scanner</th></tr></thead><tbody>
             {gates.map((g) => <tr key={g.id}><td>{g.name}</td><td><StatusTag s={g.online ? "online" : "offline"} /></td></tr>)}
+            {!loaded && <SkRows cols={2} rows={5} />}
           </tbody></table>
         </Card>
       </div>

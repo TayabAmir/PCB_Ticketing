@@ -5,6 +5,7 @@ import { Inter } from "next/font/google";
 import "./globals.css";
 import AuthProvider from "@/components/AuthProvider";
 import Header from "@/components/Header";
+import TopBar from "@/components/TopBar";
 
 const inter = Inter({ subsets: ["latin"], display: "swap", variable: "--font-inter" });
 
@@ -25,6 +26,7 @@ export default async function RootLayout({ children }: { children: React.ReactNo
   return (
     <html lang="en" className={inter.variable}>
       <body>
+        <TopBar />
         <a href="#main" className="skip">Skip to content</a>
         <AuthProvider>
           {site?.demo_mode && <div className="demo-banner" role="note">Demo. Sample matches and fake payments only. Do not enter real personal or card details.</div>}

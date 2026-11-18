@@ -3,6 +3,7 @@ import { useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { api } from "@/lib/api";
 import { ErrorNote } from "@/components/admin";
+import { Busy, Sk } from "@/components/Skeleton";
 import Select from "@/components/Select";
 import { Flag } from "@/components/Flag";
 import { FORMATS, TEAMS, matchTitle, ordinal } from "@/lib/teams";
@@ -113,6 +114,11 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
     } catch (x) { setErr((x as Error).message + " The match may be partly created; check the Matches page."); setBusy(""); }
   }
 
+  if (editing && !detail && !err) return (
+    <div aria-busy="true"><Busy label="Loading match" /><Sk w={160} h={28} style={{ marginBottom: 22 }} />
+      {[0, 1, 2].map((i) => <div key={i} className="card" style={{ marginBottom: 14 }} aria-hidden="true"><Sk w={140} h={16} style={{ marginBottom: 16 }} />
+        <div style={{ display: "grid", gridTemplateColumns: "repeat(auto-fit,minmax(200px,1fr))", gap: 14 }}>{[0, 1, 2].map((j) => <div key={j}><Sk w={90} h={10} /><Sk h={40} r={8} style={{ marginTop: 8 }} /></div>)}</div></div>)}
+    </div>);
   return (
     <form onSubmit={submit}>
       <h1>{editing ? "Edit match" : "New match"}</h1><ErrorNote e={err} />
@@ -173,7 +179,7 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
         </tbody></table></div>
       </section>
       <div style={{ marginTop: 14, display: "flex", gap: 10, alignItems: "center" }}>
-        <button className="btn btn-primary" disabled={!!busy}>{busy || (editing ? "Save changes" : "Create match")}</button>
+        <button className={`btn btn-primary${busy ? " busy" : ""}`} disabled={!!busy}>{busy || (editing ? "Save changes" : "Create match")}</button>
         <button type="button" className="btn btn-outline" onClick={() => router.push("/admin/matches")} disabled={!!busy}>Cancel</button>
       </div>
     </form>

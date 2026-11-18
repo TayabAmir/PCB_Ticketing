@@ -25,7 +25,7 @@ function Form() {
       {err && <div className="alert err" role="alert">{err}</div>}
       <label className="field"><span>Email</span><input className="input" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} /></label>
       <label className="field"><span>Password</span><input className="input" type="password" required autoComplete="current-password" value={password} onChange={(e) => setPassword(e.target.value)} /></label>
-      <button className="btn btn-primary" style={{ width: "100%" }} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
+      <button className={`btn btn-primary${busy ? " busy" : ""}`} style={{ width: "100%" }} disabled={busy}>{busy ? "Signing in…" : "Sign in"}</button>
       <p className="small muted" style={{ marginTop: 14 }}>New here? <Link href={`/register${next ? `?next=${encodeURIComponent(next)}` : ""}`}>Create an account</Link></p>
     </form>
   );

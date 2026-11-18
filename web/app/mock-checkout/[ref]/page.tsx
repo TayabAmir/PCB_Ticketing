@@ -9,11 +9,11 @@ export default function MockCheckout({ params }: { params: Promise<{ ref: string
   const router = useRouter();
   const m = useSearchParams().get("m");
   const name = ({ card: "card payment", jazzcash: "JazzCash", easypaisa: "Easypaisa", raast: "Raast QR" } as Record<string, string>)[m ?? ""] ?? "payment";
-  const [busy, setBusy] = useState(false); const [err, setErr] = useState("");
+  const [busy, setBusy] = useState<"" | "paid" | "failed">(""); const [err, setErr] = useState("");
   async function go(status: "paid" | "failed") {
-    setBusy(true); setErr("");
+    setBusy(status); setErr("");
     try { const r = await api<{ booking_id: string }>(`/dev/mock-pay/${ref}?status=${status}`, { method: "POST" }); router.push(`/checkout/${r.booking_id}`); }
-    catch (e) { setErr((e as Error).message); setBusy(false); }
+    catch (e) { setErr((e as Error).message); setBusy(""); }
   }
   return (
     <main className="container" style={{ maxWidth: 460, padding: "40px 20px" }}>
@@ -22,8 +22,8 @@ export default function MockCheckout({ params }: { params: Promise<{ ref: string
         <h1 style={{ fontSize: 22, margin: "10px 0 6px" }}>Test {name} page</h1>
         <p className="muted small">This simulates the payment provider. No real money moves. In production this is replaced by the payment provider's own page.</p>
         {err && <div className="alert err">{err}</div>}
-        <button className="btn btn-primary" style={{ width: "100%" }} disabled={busy} onClick={() => go("paid")}>Simulate successful payment</button>
-        <button className="btn btn-outline" style={{ width: "100%", marginTop: 8 }} disabled={busy} onClick={() => go("failed")}>Simulate failed payment</button>
+        <button className={`btn btn-primary${busy === "paid" ? " busy" : ""}`} style={{ width: "100%" }} disabled={!!busy} onClick={() => go("paid")}>Simulate successful payment</button>
+        <button className={`btn btn-outline${busy === "failed" ? " busy" : ""}`} style={{ width: "100%", marginTop: 8 }} disabled={!!busy} onClick={() => go("failed")}>Simulate failed payment</button>
       </div>
     </main>
   );

@@ -2,6 +2,7 @@
 import { useEffect, useState, ReactNode } from "react";
 import { api } from "@/lib/api";
 import Select from "./Select";
+import { Sk } from "./Skeleton";
 
 const shortDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
 const matchOptions = (events: AdminEvent[]) => events.map((e) => ({ value: e.id, label: e.name, hint: shortDate(e.days[0]?.starts_at) }));
@@ -20,39 +21,43 @@ export function defaultMatch(events: AdminEvent[]): AdminEvent | undefined {
 export interface AdminEvent { id: string; name: string; published: boolean; requires_cnic: boolean; days: { id: string; starts_at: string }[] }
 
 export function useAdminEvents() {
-  const [events, setEvents] = useState<AdminEvent[]>([]);
+  const [events, setEvents] = useState<AdminEvent[]>([]); const [loaded, setLoaded] = useState(false);
   const [eventId, setEventId] = useState(""); const [dayId, setDayId] = useState("");
   const reload = () => api<AdminEvent[]>("/admin/events").then((list) => {
     const e = byDate(list);
-    setEvents(e); setEventId((cur) => cur || defaultMatch(e)?.id || "");
+    setEvents(e); setLoaded(true); setEventId((cur) => cur || defaultMatch(e)?.id || "");
   });
   useEffect(() => { void reload(); }, []);
   useEffect(() => { const ev = events.find((e) => e.id === eventId); setDayId((cur) => (ev?.days.some((d) => d.id === cur) ? cur : ev?.days[0]?.id ?? "")); }, [eventId, events]);
-  return { events, eventId, setEventId, dayId, setDayId, reload, event: events.find((e) => e.id === eventId) };
+  return { events, loaded, eventId, setEventId, dayId, setDayId, reload, event: events.find((e) => e.id === eventId) };
 }
 
 /** "All matches" filter shared by the list tabs. The choice is remembered while moving between tabs. */
 const MATCH_KEY = "pcb_admin_match";
 export function useMatchFilter() {
-  const [events, setEvents] = useState<AdminEvent[]>([]); const [eventId, setId] = useState("");
+  const [events, setEvents] = useState<AdminEvent[] | null>(null); const [eventId, setId] = useState(""); const [ready, setReady] = useState(false);
   useEffect(() => {
     let saved: string | null = null;
     try { saved = sessionStorage.getItem(MATCH_KEY); setId(saved ?? ""); } catch { /* storage unavailable */ }
+    if (saved !== null) setReady(true);  // a choice from earlier this visit: lists can load straight away
     api<AdminEvent[]>("/admin/events").then((l) => {
       const e = byDate(l); setEvents(e);
       if (saved === null) setId(defaultMatch(e)?.id ?? "");  // nothing picked yet this visit: start on the current match
-    }).catch(() => {});
+      setReady(true);
+    }).catch(() => { setEvents([]); setReady(true); });
   }, []);
   const setEventId = (v: string) => { setId(v); try { sessionStorage.setItem(MATCH_KEY, v); } catch { /* ignore */ } };
-  return { events, eventId, setEventId, param: eventId ? `event_id=${encodeURIComponent(eventId)}` : "" };
+  return { events: events ?? [], loaded: events !== null, ready, eventId, setEventId, param: eventId ? `event_id=${encodeURIComponent(eventId)}` : "" };
 }
 export function MatchFilter({ f }: { f: ReturnType<typeof useMatchFilter> }) {
+  if (!f.loaded) return <Sk w={340} h={40} r={8} />;
   const known = !f.eventId || f.events.length === 0 || f.events.some((e) => e.id === f.eventId);
   return <Select ariaLabel="Match" width={340} searchable value={known ? f.eventId : ""} onChange={f.setEventId}
     options={[{ value: "", label: "All matches" }, ...matchOptions(f.events)]} />;
 }
 
 export function EventDayPicker({ s, withDay = true }: { s: ReturnType<typeof useAdminEvents>; withDay?: boolean }) {
+  if (!s.loaded) return <div className="toolbar" aria-hidden="true"><Sk w={340} h={40} r={8} /></div>;
   return (
     <div className="toolbar">
       <Select ariaLabel="Match" width={340} searchable value={s.eventId} onChange={s.setEventId} options={matchOptions(s.events)} placeholder="Choose a match" />
