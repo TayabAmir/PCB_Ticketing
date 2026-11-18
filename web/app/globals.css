@@ -148,6 +148,7 @@ table.t th{color:var(--muted);font-weight:600;font-size:11px;letter-spacing:.06e
 table.t td{padding:11px 12px;border-bottom:1px solid #eef2ef;vertical-align:middle;font-variant-numeric:tabular-nums}
 table.t tbody tr{transition:background .1s}table.t tbody tr:hover{background:var(--g25)}table.t tbody tr:last-child td{border-bottom:0}
 .adm .card:has(> table.t){padding:0;overflow:hidden}
+.adm .card:has(> table.t)>h3{padding:16px 20px 0}
 .bar{height:8px;border-radius:4px;background:#e3ece6;overflow:hidden}.bar i{display:block;height:100%;background:var(--g700)}
 .row2{display:grid;grid-template-columns:minmax(0,1.2fr) minmax(0,1fr);gap:14px}
 @media(max-width:900px){.row2{grid-template-columns:1fr}}

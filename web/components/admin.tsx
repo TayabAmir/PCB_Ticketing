@@ -6,16 +6,25 @@ import Select from "./Select";
 const shortDate = (iso?: string) => (iso ? new Date(iso).toLocaleDateString("en-GB", { day: "numeric", month: "short" }) : "");
 const matchOptions = (events: AdminEvent[]) => events.map((e) => ({ value: e.id, label: e.name, hint: shortDate(e.days[0]?.starts_at) }));
 
+const byDate = (l: AdminEvent[]) => [...l].sort((a, b) => (a.days[0]?.starts_at ?? "").localeCompare(b.days[0]?.starts_at ?? ""));  // soonest first
+/** The match an admin most likely wants: one being played today, else the latest one that started in the past week
+ * (it may still be going on or just finished), else the next one coming up. */
+export function defaultMatch(events: AdminEvent[]): AdminEvent | undefined {
+  const now = Date.now(), day = 864e5, start = (e: AdminEvent) => Date.parse(e.days[0]?.starts_at ?? "");
+  const end = (e: AdminEvent) => Date.parse(e.days[e.days.length - 1]?.starts_at ?? "") + day;
+  return events.find((e) => start(e) <= now && now < end(e))
+    ?? [...events].reverse().find((e) => start(e) <= now && now - start(e) < 7 * day)
+    ?? events.find((e) => start(e) > now) ?? events[0];
+}
+
 export interface AdminEvent { id: string; name: string; published: boolean; requires_cnic: boolean; days: { id: string; starts_at: string }[] }
 
 export function useAdminEvents() {
   const [events, setEvents] = useState<AdminEvent[]>([]);
   const [eventId, setEventId] = useState(""); const [dayId, setDayId] = useState("");
   const reload = () => api<AdminEvent[]>("/admin/events").then((list) => {
-    const e = [...list].sort((a, b) => (a.days[0]?.starts_at ?? "").localeCompare(b.days[0]?.starts_at ?? ""));  // soonest first
-    const today = new Date().toISOString().slice(0, 10);
-    const current = e.find((x) => (x.days[x.days.length - 1]?.starts_at ?? "").slice(0, 10) >= today) ?? e[0];  // the match under way, else the next one
-    setEvents(e); setEventId((cur) => cur || current?.id || "");
+    const e = byDate(list);
+    setEvents(e); setEventId((cur) => cur || defaultMatch(e)?.id || "");
   });
   useEffect(() => { void reload(); }, []);
   useEffect(() => { const ev = events.find((e) => e.id === eventId); setDayId((cur) => (ev?.days.some((d) => d.id === cur) ? cur : ev?.days[0]?.id ?? "")); }, [eventId, events]);
@@ -27,8 +36,12 @@ const MATCH_KEY = "pcb_admin_match";
 export function useMatchFilter() {
   const [events, setEvents] = useState<AdminEvent[]>([]); const [eventId, setId] = useState("");
   useEffect(() => {
-    try { setId(sessionStorage.getItem(MATCH_KEY) ?? ""); } catch { /* storage unavailable: start with all matches */ }
-    api<AdminEvent[]>("/admin/events").then((l) => setEvents([...l].sort((a, b) => (a.days[0]?.starts_at ?? "").localeCompare(b.days[0]?.starts_at ?? "")))).catch(() => {});
+    let saved: string | null = null;
+    try { saved = sessionStorage.getItem(MATCH_KEY); setId(saved ?? ""); } catch { /* storage unavailable */ }
+    api<AdminEvent[]>("/admin/events").then((l) => {
+      const e = byDate(l); setEvents(e);
+      if (saved === null) setId(defaultMatch(e)?.id ?? "");  // nothing picked yet this visit: start on the current match
+    }).catch(() => {});
   }, []);
   const setEventId = (v: string) => { setId(v); try { sessionStorage.setItem(MATCH_KEY, v); } catch { /* ignore */ } };
   return { events, eventId, setEventId, param: eventId ? `event_id=${encodeURIComponent(eventId)}` : "" };
