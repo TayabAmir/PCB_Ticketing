@@ -97,6 +97,16 @@ function focusView(code: string): View {
   const size = Math.max(x1 - x0, y1 - y0) * 1.18;
   return { rot, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 + size * 0.02, size };
 }
+/** Block grid for a stand of this size, same rule as the server (about 300 seats a block, two tiers from 4 blocks). */
+function ghostLayout(capacity: number): BlockInfo[] {
+  const n = Math.max(1, Math.ceil(capacity / 300)), tiers = n >= 4 ? 2 : 1, cols = Math.ceil(n / tiers);
+  return Array.from({ length: tiers * cols }, (_, i) => ({ code: `g${i}`, tier: Math.floor(i / cols), col: i % cols, free: 0, total: 0, picked: 0 }));
+}
+/** Ghost block outlines (path strings) for a stand, in map units. */
+function ghostPaths(code: string, capacity: number): string[] {
+  const gl = ghostLayout(capacity), gt = Math.max(...gl.map((b) => b.tier)) + 1, gc = Math.max(...gl.map((b) => b.col)) + 1;
+  return gl.map((b) => { const a = blockArc(code, b, gt, gc); return arc(a.a0, a.a1, a.ra, a.rb); });
+}
 /** Split a stand into tiers (front/back) and columns of blocks; column 1 is on the left when the stand is at the bottom. */
 function blockArc(code: string, b: BlockInfo, tiers: number, cols: number) {
   const g = standGeom(code)!;
@@ -113,7 +123,7 @@ const lerpView = (from: View, to: View, p: number): View => {
 };
 
 // ---------- canvas copy of the map, used only while the camera moves ----------
-type Item = { el: Element; kind: "path" | "text"; path?: Path2D; m: DOMMatrix; clip?: { path: Path2D; m: DOMMatrix };
+type Item = { el: object; delay?: number; kind: "path" | "text"; path?: Path2D; m: DOMMatrix; clip?: { path: Path2D; m: DOMMatrix };
   fill: string | null; stroke: string | null; sw: number; kScaled: boolean; join: CanvasLineJoin;
   text?: string; font?: string; align?: CanvasTextAlign; base?: CanvasTextBaseline; x?: number; y?: number; a0: number; a1: number };
 
@@ -142,12 +152,12 @@ function shapeOf(el: Element): Path2D | null {
 }
 
 /** Reads the drawn shapes and labels of the map (in map units), skipping blocks, which only appear once the camera stops. */
-function sceneOf(root: SVGGElement, fromFocus: string | null, toFocus: string | null, last: Map<Element, number>): Item[] {
+function sceneOf(root: SVGGElement, fromFocus: string | null, toFocus: string | null, last: Map<object, number>): Item[] {
   const inv = root.getCTM()!.inverse();
   const rel = (e: Element) => { const m = inv.multiply((e as SVGGraphicsElement).getCTM()!); return new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f]); };
   const out: Item[] = [];
   root.querySelectorAll("path, circle, rect, text").forEach((el) => {
-    if (el.closest("defs, clipPath, .blk-labels") || el.classList.contains("blk")) return;
+    if (el.closest("defs, clipPath, .blk-labels, .blk-ghosts") || el.classList.contains("blk")) return;
     const cs = getComputedStyle(el);
     if (cs.display === "none" || cs.visibility === "hidden") return;
     let clip: Item["clip"];
@@ -191,6 +201,8 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
   focus?: string | null; blocks?: BlockInfo[]; onBlock?: (code: string) => void;
 }) {
   const byCode = useMemo(() => Object.fromEntries(stands.map((s) => [s.stand_code, s])), [stands]);
+  const capRef = useRef<Record<string, number>>({});
+  capRef.current = Object.fromEntries(stands.map((s) => [s.stand_code, s.capacity]));
   const selGate = selected ? byCode[selected]?.gate_number ?? null : null;
   const strips = SEGMENTS.filter((s): s is Strip => s.kind === "strip");
   const gates = useMemo(() => Array.from({ length: 16 }, (_, i) => {
@@ -205,7 +217,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
   const rotRef = useRef<SVGGElement>(null);
   const canRef = useRef<HTMLCanvasElement>(null);
   const [settled, setSettled] = useState(true);
-  const cam = useRef<{ from: View; to: View; t0: number; dur: number; raf: number; timer: number; alpha: Map<Element, number>; focus: string | null }>(
+  const cam = useRef<{ from: View; to: View; t0: number; dur: number; raf: number; timer: number; alpha: Map<object, number>; focus: string | null }>(
     { from: HOME, to: HOME, t0: 0, dur: 0, raf: 0, timer: 0, alpha: new Map(), focus: null });
   const target = useMemo(() => (focus && standGeom(focus) ? focusView(focus) : HOME), [focus]);
   useLayoutEffect(() => {
@@ -228,6 +240,11 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
 
     setSettled(false);
     const items = sceneOf(g, prevFocus, focus, c.alpha);
+    // Zooming into a stand: grey block outlines appear as the camera arrives, so there is never an empty stand.
+    if (focus && standGeom(focus)) for (const d of ghostPaths(focus, capRef.current[focus] ?? 300)) {
+      items.push({ el: {}, kind: "path", path: new Path2D(d), m: new DOMMatrix(), fill: "#e3ebe5", stroke: "#fff", sw: 2, kScaled: true,
+        join: "miter", a0: 0, a1: 1, delay: 0.45 });
+    }
     const box = cv.parentElement!.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
     cv.width = Math.round(box.width * dpr); cv.height = Math.round(box.height * dpr);
     const ctx = cv.getContext("2d")!;
@@ -238,7 +255,8 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
       const camM = new DOMMatrix().translate(W / 2, W / 2).scale(W / v.size).translate(-v.cx, -v.cy).translate(CX, CY).rotate(v.rot).translate(-CX, -CY);
       ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, W);
       for (const it of items) {
-        const a = it.a0 + (it.a1 - it.a0) * e; c.alpha.set(it.el, a);
+        const q = it.delay ? Math.max(0, (e - it.delay) / (1 - it.delay)) : e;
+        const a = it.a0 + (it.a1 - it.a0) * q; c.alpha.set(it.el, a);
         if (a <= 0.003) continue;
         ctx.save();
         if (it.clip) { ctx.setTransform(camM.multiply(it.clip.m)); ctx.clip(it.clip.path); }
@@ -324,6 +342,10 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
 
         {SEGMENTS.map((s, i) => (s.kind === "stand" && s.code === selected ? renderSeg(s, i) : null))}
 
+        {focus && fg && settled && (  // grey outlines where the blocks go: shimmer while loading, sit under the real blocks after
+          <g className={`blk-ghosts${blocks.length ? " done" : ""}`} aria-hidden="true">
+            {ghostPaths(focus, byCode[focus]?.capacity ?? 300).map((d, i) => <path key={i} d={d} style={{ animationDelay: `${(i % 5) * 0.12}s` }} />)}
+          </g>)}
         {focus && fg && blocks.map((b) => {
           const g = blockArc(focus, b, tiers, cols); const out = b.free <= 0;
           return (
