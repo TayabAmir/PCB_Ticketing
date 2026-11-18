@@ -7,7 +7,7 @@ import { pkr } from "@/lib/format";
 import type { Availability, Booking, EventDetail, SeatMap, SiteInfo } from "@/lib/types";
 import { useNow } from "@/lib/useNow";
 import { useAuth } from "./AuthProvider";
-import StadiumMap, { BlockInfo, CAT_COLOR, CAT_LABEL, GHOST_MS } from "./StadiumMap";
+import StadiumMap, { BlockInfo, CAT_COLOR, CAT_LABEL } from "./StadiumMap";
 import SeatPicker from "./SeatPicker";
 
 // Seat outline colour per stand type (yellow and grey are too pale as outlines on white).
@@ -66,10 +66,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
     setErr(""); setTip(""); setIdentity(false);
     if (code !== sel) { setSeats([]); idemKey.current = ""; setSeatMap(null); }
     setSel(code); setBlock(null); setView("stand");
-    try {
-      const m = await loadSeats(code);
-      if (m.blocks.length === 1) setTimeout(() => openBlock(m.blocks[0].code), 680 + GHOST_MS + 250);  // small stand: straight to its seats
-    } catch (e) { setErr((e as Error).message); }
+    try { await loadSeats(code); } catch (e) { setErr((e as Error).message); }
   }
   // Block -> seats: the seat view grows out of the block that was clicked while the map zooms past it and fades
   // (FLIP with Web Animations, transform + opacity only, so it stays on the GPU). Back plays it in reverse.
@@ -113,7 +110,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
       const a = flip(false);
       if (a) { flipping.current = true; try { await a.finished; } catch { /* cancelled */ } flipping.current = false; }
     }
-    if (to === "stand" && blocks.length > 1) { setView("stand"); setBlock(null); }
+    if (to === "stand") { setView("stand"); setBlock(null); }
     else { setView("map"); setBlock(null); }
   }
   function toggle(id: string) {
@@ -178,7 +175,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
               <div>
                 <nav className="crumbs" aria-label="Map level">
                   <button type="button" onClick={() => back("map")}>All stands</button><span>›</span>
-                  {view === "block" && blocks.length > 1 ? <><button type="button" onClick={() => back("stand")}>{standRow?.stand_name}</button><span>›</span><b>Block {block}</b></> : <b>{standRow?.stand_name}</b>}
+                  {view === "block" ? <><button type="button" onClick={() => back("stand")}>{standRow?.stand_name}</button><span>›</span><b>Block {block}</b></> : <b>{standRow?.stand_name}</b>}
                 </nav>
                 <h2>{view === "stand" ? "Choose a block" : "Pick your seats"}</h2>
                 <p className="small muted">{view === "stand" ? "Each block shows how many seats are left. Front blocks (A) are nearest the pitch." : "Click a seat to select it, click again to remove it. Drag or scroll to move around the block."}</p>
@@ -189,7 +186,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
 
           <div ref={stageRef} className={`map-stage${view === "block" ? " block-view" : ""}`}>
             <div ref={mapRef} className="smap-wrap" aria-hidden={view === "block" || undefined}>
-              <StadiumMap venue={event.venue} stands={avail} selected={sel} onSelect={pick} focus={focus} blocks={blocks} onBlock={openBlock} />
+              <StadiumMap venue={event.venue} stands={avail} selected={sel} onSelect={pick} focus={focus} blocks={blocks} onBlock={openBlock} spin={view === "stand"} />
             </div>
             {view === "block" && curBlock && row && (
               <div ref={seatRef} className="seat-layer"><SeatPicker block={curBlock} selected={seats} onToggle={toggle} color={SEAT_EDGE[row.stand_category] ?? "#1e7a3c"} /></div>)}
