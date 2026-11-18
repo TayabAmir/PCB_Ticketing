@@ -1,7 +1,8 @@
 "use client";
 import { Suspense, useState } from "react";
 import Link from "next/link";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useRouter } from "@/lib/nav";
 import { useAuth } from "@/components/AuthProvider";
 
 function Form() {
@@ -16,8 +17,7 @@ function Form() {
     try {
       const me = await login(email, password);
       router.push(next || (me.role === "gate_operator" ? "/gate" : me.role === "customer" ? "/account/tickets" : "/admin"));
-    } catch (x) { setErr((x as Error).message === "Invalid credentials" ? "That email or password isn't right." : (x as Error).message); }
-    finally { setBusy(false); }
+    } catch (x) { setErr((x as Error).message === "Invalid credentials" ? "That email or password isn't right." : (x as Error).message); setBusy(false); }
   }
   return (
     <form className="form" onSubmit={submit}>

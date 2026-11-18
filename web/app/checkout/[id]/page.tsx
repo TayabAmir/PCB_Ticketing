@@ -1,7 +1,7 @@
 "use client";
 import { use, useEffect, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { leaveTo, useRouter } from "@/lib/nav";
 import { api } from "@/lib/api";
 import { pkr } from "@/lib/format";
 import { fmtTime } from "@/lib/format";
@@ -45,7 +45,7 @@ export default function Checkout({ params }: { params: Promise<{ id: string }> }
   async function pay() {
     const p = problem(); if (p) { setErr(p); return; }
     setBusy(true); setErr("");
-    try { const r = await api<{ checkout_url: string }>(`/bookings/${id}/pay`, { method: "POST", json: { method } }); window.location.href = r.checkout_url; }
+    try { const r = await api<{ checkout_url: string }>(`/bookings/${id}/pay`, { method: "POST", json: { method } }); leaveTo(r.checkout_url); }
     catch (e) { setErr((e as Error).message); setBusy(false); }
   }
   async function cancel() {

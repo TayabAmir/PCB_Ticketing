@@ -1,7 +1,7 @@
 "use client";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import Link from "next/link";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/nav";
 import { api, apiDownload } from "@/lib/api";
 import { fmtDate, fmtTime, matchStatus, pkr } from "@/lib/format";
 import type { Booking, Ticket } from "@/lib/types";

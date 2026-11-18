@@ -1,6 +1,6 @@
 "use client";
 import { useEffect, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/nav";
 import { api } from "@/lib/api";
 import { ErrorNote } from "@/components/admin";
 import { Busy, Sk } from "@/components/Skeleton";

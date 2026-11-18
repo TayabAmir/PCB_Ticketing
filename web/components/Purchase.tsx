@@ -1,6 +1,6 @@
 "use client";
 import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import { useRouter } from "next/navigation";
+import { useRouter } from "@/lib/nav";
 import { api } from "@/lib/api";
 import { fmtDate, saleState } from "@/lib/format";
 import { pkr } from "@/lib/format";
@@ -27,7 +27,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
   const [seats, setSeats] = useState<string[]>([]);
   const [identity, setIdentity] = useState(false);
   const [name, setName] = useState(""); const [cnic, setCnic] = useState(""); const [agree, setAgree] = useState(false);
-  const [err, setErr] = useState(""); const [tip, setTip] = useState(""); const [busy, setBusy] = useState(false);
+  const [err, setErr] = useState(""); const [tip, setTip] = useState(""); const [busy, setBusy] = useState<false | string>(false);
   const idemKey = useRef<string>("");
 
   useEffect(() => {
@@ -127,11 +127,11 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
   async function proceed() {
     setErr("");
     if (!row || seats.length === 0) { setErr("Pick your seats on the map first."); return; }
-    if (ready && !me) { router.push(`/login?next=${encodeURIComponent(`/matches/${event.id}`)}`); return; }
+    if (ready && !me) { setBusy("Taking you to sign in…"); router.push(`/login?next=${encodeURIComponent(`/matches/${event.id}`)}`); return; }
     if (event.requires_cnic && !identity) { setIdentity(true); return; }
     if (event.requires_cnic && (!name.trim() || !cnic.trim())) { setErr("Enter your full name and CNIC."); return; }
     if (event.requires_cnic && !agree) { setErr("Please confirm the details are yours."); return; }
-    setBusy(true);
+    setBusy("Reserving…");
     if (!idemKey.current) idemKey.current = crypto.randomUUID();
     try {
       const b = await api<Booking>("/bookings", {
@@ -148,7 +148,8 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
           setSeats((cur) => cur.filter((s) => !gone.has(s))); setIdentity(false);
         } catch { /* keep the message */ }
       }
-    } finally { setBusy(false); }
+      setBusy(false);  // on success the spinner keeps going until the checkout page shows
+    }
   }
 
   const day = event.days.find((d) => d.id === dayId);
@@ -241,12 +242,12 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
                 <input type="checkbox" checked={agree} onChange={(e) => setAgree(e.target.checked)} />
                 <span>These details are mine and I'll show this CNIC at the gate. It's stored securely and used only for entry.</span>
               </label>
-              <button className={`btn btn-primary bp-cta${busy ? " busy" : ""}`} onClick={proceed} disabled={busy}>{busy ? "Reserving…" : "Continue to payment"}</button>
+              <button className={`btn btn-primary bp-cta${busy ? " busy" : ""}`} onClick={proceed} disabled={!!busy}>{busy || "Continue to payment"}</button>
               <button type="button" className="btn btn-ghost-dark btn-sm bp-back" onClick={() => setIdentity(false)}>Back</button>
             </div>
           ) : (
-            <button className={`btn btn-primary bp-cta${busy ? " busy" : ""}`} onClick={proceed} disabled={busy || notOpen || seats.length === 0}>
-              {busy ? "Reserving…" : seats.length === 0 ? "Pick your seats" : event.requires_cnic ? "Continue" : `Continue with ${seats.length} seat${seats.length > 1 ? "s" : ""}`}</button>
+            <button className={`btn btn-primary bp-cta${busy ? " busy" : ""}`} onClick={proceed} disabled={!!busy || notOpen || seats.length === 0}>
+              {busy || (seats.length === 0 ? "Pick your seats" : event.requires_cnic ? "Continue" : `Continue with ${seats.length} seat${seats.length > 1 ? "s" : ""}`)}</button>
           )}
           <p className="bp-hold">Seats are held for {site.reservation_minutes} minutes while you pay. Pay by card, JazzCash, Easypaisa or Raast.</p>
         </aside>

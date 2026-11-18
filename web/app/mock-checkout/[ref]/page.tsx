@@ -1,6 +1,7 @@
 "use client";
 import { use, useState } from "react";
-import { useRouter, useSearchParams } from "next/navigation";
+import { useSearchParams } from "next/navigation";
+import { useRouter } from "@/lib/nav";
 import { api } from "@/lib/api";
 
 /** Stand-in for Safepay's hosted checkout while the real provider isn't connected. Dev/test only. */

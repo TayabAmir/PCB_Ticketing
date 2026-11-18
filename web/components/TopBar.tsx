@@ -8,7 +8,6 @@ import { progress } from "@/lib/progress";
 export default function TopBar() {
   const el = useRef<HTMLDivElement>(null);
   const anim = useRef<Animation | null>(null);
-  const nav = useRef(false);
   const path = usePathname();
 
   useEffect(() => {
@@ -37,12 +36,12 @@ export default function TopBar() {
       if (!a || a.target === "_blank" || a.hasAttribute("download")) return;
       const url = new URL(a.href, location.href);
       if (url.origin !== location.origin || url.pathname === location.pathname) return;
-      if (!nav.current) { nav.current = true; progress.start(); setTimeout(() => { if (nav.current) { nav.current = false; progress.done(); } }, 10000); }
+      progress.navStart();
     };
     document.addEventListener("click", onClick, true);
     return () => document.removeEventListener("click", onClick, true);
   }, []);
-  useEffect(() => { if (nav.current) { nav.current = false; progress.done(); } }, [path]);
+  useEffect(() => { progress.navDone(); }, [path]);
 
   return <div ref={el} className="loadbar" aria-hidden="true" />;
 }
