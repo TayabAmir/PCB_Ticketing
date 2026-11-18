@@ -21,7 +21,7 @@ export default function GatesStaff() {
   }, []);
   useEffect(() => { void load(); const t = setInterval(load, 10000); return () => clearInterval(t); }, [load]);
 
-  const days = s.events.flatMap((e) => e.days.map((d, i) => ({ id: d.id, label: `${e.name} · Day ${i + 1} · ${new Date(d.starts_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` })));
+  const days = s.events.flatMap((e) => e.days.map((d, i) => ({ id: d.id, label: `${e.name}${e.days.length > 1 ? ` · Day ${i + 1}` : ""} · ${new Date(d.starts_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` })));
   const gateName = (id: string | null) => { const g = gates.find((x) => x.id === id); return g ? g.name : "—"; };
   const dayName = (id: string | null) => days.find((d) => d.id === id)?.label ?? "—";
   async function run(fn: () => Promise<unknown>, msg: string) { setErr(""); setOk(""); try { await fn(); setOk(msg); await load(); } catch (e) { setErr((e as Error).message); } }
