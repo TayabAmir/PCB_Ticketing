@@ -417,7 +417,9 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 .seat:hover circle{fill:var(--g50);transform:scale(1.12)}
 .seat:focus-visible circle{stroke:var(--g900);stroke-width:3}
 .seat.on circle{fill:var(--g700);stroke:var(--g900)}
-.seat.on text{font-size:9.5px;font-weight:700;fill:#fff;pointer-events:none}
+.seat text{font-size:8.5px;font-weight:500;fill:#7d857f;pointer-events:none;font-variant-numeric:tabular-nums;transition:fill .12s}
+.seat:hover text{fill:var(--g900)}
+.seat.on text{font-size:9.5px;font-weight:700;fill:#fff}
 .seat.taken{cursor:not-allowed}
 .seat.taken circle{fill:#d6dad7;stroke:#d6dad7;transform:scale(.82)}
 .sp-tools{display:flex;justify-content:space-between;align-items:center;gap:12px;flex-wrap:wrap}

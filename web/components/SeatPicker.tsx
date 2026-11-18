@@ -87,7 +87,7 @@ export default function SeatPicker({ block, selected, onToggle, color }: {
                   onKeyDown={(e) => { if (!isTaken && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onToggle(s.id); } }}>
                   <title>{`Row ${s.row}, seat ${s.n}${isTaken ? " (taken)" : ""}`}</title>
                   <circle r={R} style={on ? undefined : isTaken ? undefined : { stroke: color }} />
-                  {on && <text textAnchor="middle" dominantBaseline="central">{s.n}</text>}
+                  {!isTaken && <text textAnchor="middle" dominantBaseline="central">{s.n}</text>}
                 </g>);
             })}
           </svg>
