@@ -111,11 +111,80 @@ const lerpView = (from: View, to: View, p: number): View => {
   let dRot = to.rot - from.rot; dRot = ((dRot + 540) % 360) - 180;
   return { rot: from.rot + dRot * p, cx: from.cx + (to.cx - from.cx) * p, cy: from.cy + (to.cy - from.cy) * p, size: from.size * Math.pow(to.size / from.size, p) };
 };
-/** The camera as one CSS transform on the <svg> (origin = stadium centre). Percent translate keeps it size-independent. */
-const camCss = (v: View) => {
-  const k = 600 / v.size;
-  return `translate(${(-k * (v.cx - CX) / 6).toFixed(4)}%, ${(-k * (v.cy - CY) / 6).toFixed(4)}%) scale(${k.toFixed(5)}) rotate(${v.rot.toFixed(3)}deg)`;
-};
+
+// ---------- canvas copy of the map, used only while the camera moves ----------
+type Item = { el: Element; kind: "path" | "text"; path?: Path2D; m: DOMMatrix; clip?: { path: Path2D; m: DOMMatrix };
+  fill: string | null; stroke: string | null; sw: number; kScaled: boolean; join: CanvasLineJoin;
+  text?: string; font?: string; align?: CanvasTextAlign; base?: CanvasTextBaseline; x?: number; y?: number; a0: number; a1: number };
+
+/** How visible a map item is for a given focused stand (mirrors the .smap.focus CSS rules). */
+function dimFor(el: Element, focus: string | null): number {
+  if (!focus) return 1;
+  if (el.closest(".gates") || el.closest(".pitch-t")) return 0;
+  const inLabelled = el.closest(".seg, .strip, .gal");
+  if (!inLabelled) return 1;  // pitch
+  if (el.tagName === "text") return 0;
+  return (inLabelled as HTMLElement).dataset.code === focus ? 1 : 0.22;
+}
+
+const num = (el: Element, a: string) => parseFloat(el.getAttribute(a) ?? "0") || 0;
+function shapeOf(el: Element): Path2D | null {
+  const t = el.tagName;
+  if (t === "path") return new Path2D(el.getAttribute("d") ?? "");
+  const p = new Path2D();
+  if (t === "circle") { p.arc(num(el, "cx"), num(el, "cy"), num(el, "r"), 0, Math.PI * 2); return p; }
+  if (t === "rect") {
+    const [x, y, w, h, rx] = [num(el, "x"), num(el, "y"), num(el, "width"), num(el, "height"), num(el, "rx")];
+    if (rx && "roundRect" in p) p.roundRect(x, y, w, h, rx); else p.rect(x, y, w, h);
+    return p;
+  }
+  return null;
+}
+
+/** Reads the drawn shapes and labels of the map (in map units), skipping blocks, which only appear once the camera stops. */
+function sceneOf(root: SVGGElement, fromFocus: string | null, toFocus: string | null, last: Map<Element, number>): Item[] {
+  const inv = root.getCTM()!.inverse();
+  const rel = (e: Element) => { const m = inv.multiply((e as SVGGraphicsElement).getCTM()!); return new DOMMatrix([m.a, m.b, m.c, m.d, m.e, m.f]); };
+  const out: Item[] = [];
+  root.querySelectorAll("path, circle, rect, text").forEach((el) => {
+    if (el.closest("defs, clipPath, .blk-labels") || el.classList.contains("blk")) return;
+    const cs = getComputedStyle(el);
+    if (cs.display === "none" || cs.visibility === "hidden") return;
+    let clip: Item["clip"];
+    const owner = el.closest("[clip-path]");
+    if (owner) {
+      const id = /url\(["']?#([^"')]+)/.exec(owner.getAttribute("clip-path") ?? "")?.[1];
+      const shape = id ? root.ownerDocument.getElementById(id)?.firstElementChild : null;
+      const cp = shape ? shapeOf(shape) : null;
+      if (cp) clip = { path: cp, m: rel(owner) };
+    }
+    const paint = (v: string) => (v === "none" || !v ? null : v);
+    const base = { el, m: rel(el), clip, fill: paint(cs.fill), stroke: paint(cs.stroke), sw: parseFloat(cs.strokeWidth) || 0,
+      kScaled: el.matches(".seg path, .strip path, .gal path") && !(el as SVGElement).style.strokeWidth, join: (cs.strokeLinejoin as CanvasLineJoin) || "miter",
+      a0: last.get(el) ?? dimFor(el, fromFocus), a1: dimFor(el, toFocus) };
+    if (base.kScaled) base.sw = 1;  // these outlines are 1 screen px at any zoom
+    if (el.tagName === "text") {
+      const anchor = cs.textAnchor, db = el.getAttribute("dominant-baseline") ?? "";
+      out.push({ ...base, kind: "text", text: el.textContent ?? "", x: num(el, "x"), y: num(el, "y"),
+        font: `${cs.fontWeight} ${cs.fontSize} ${cs.fontFamily}`, align: anchor === "middle" ? "center" : anchor === "end" ? "right" : "left",
+        base: db === "middle" || db === "central" ? "middle" : "alphabetic" });
+    } else {
+      const path = shapeOf(el); if (path) out.push({ ...base, kind: "path", path });
+    }
+  });
+  return out;
+}
+
+function drawItem(ctx: CanvasRenderingContext2D, it: Item, k: number) {
+  if (it.kind === "text") {
+    if (!it.fill) return;
+    ctx.font = it.font!; ctx.textAlign = it.align!; ctx.textBaseline = it.base!; ctx.fillStyle = it.fill;
+    ctx.fillText(it.text!, it.x!, it.y!);
+    return;
+  }
+  if (it.fill) { ctx.fillStyle = it.fill; ctx.fill(it.path!); }
+  if (it.stroke && it.sw > 0) { ctx.strokeStyle = it.stroke; ctx.lineJoin = it.join; ctx.lineWidth = it.kScaled ? it.sw / k : it.sw; ctx.stroke(it.path!); }
+}
 
 export default function StadiumMap({ venue, stands, selected, onSelect, focus = null, blocks = [], onBlock }: {
   venue: string; stands: Availability[]; selected: string | null; onSelect: (code: string) => void;
@@ -128,42 +197,64 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
     const n = i + 1; const s = strips.find((x) => x.gate === n)!; return { n, p: pt(R1 + 24, (s.a0 + s.a1) / 2) };
   }), [strips]);
 
-  // Zoom + rotate between the whole stadium and one stand. The map is drawn once; only a CSS transform on the <svg>
-  // moves, as a Web Animation the browser runs on the GPU (no React re-render per frame). The path is precomputed in
-  // keyframes so the zoom is even (geometric scale) and the stand stays on a straight line into view.
+  // Zoom + rotate between the whole stadium and one stand. While moving, the map is painted onto a <canvas> every
+  // frame at the exact zoom (sharp and cheap: about a hundred shapes), with the other stands fading at the same pace.
+  // Moving the SVG itself made the browser re-rasterise the whole map at a growing size each frame, which stuttered.
+  // At rest the SVG is shown again with a real viewBox, so it stays sharp and clickable.
   const svgRef = useRef<SVGSVGElement>(null);
-  const [settled, setSettled] = useState(true);
-  const cam = useRef<{ from: View; to: View; t0: number; dur: number; anim?: Animation }>({ from: HOME, to: HOME, t0: 0, dur: 0 });
-  const target = useMemo(() => (focus && standGeom(focus) ? focusView(focus) : HOME), [focus]);
   const rotRef = useRef<SVGGElement>(null);
+  const canRef = useRef<HTMLCanvasElement>(null);
+  const [settled, setSettled] = useState(true);
+  const cam = useRef<{ from: View; to: View; t0: number; dur: number; raf: number; timer: number; alpha: Map<Element, number>; focus: string | null }>(
+    { from: HOME, to: HOME, t0: 0, dur: 0, raf: 0, timer: 0, alpha: new Map(), focus: null });
+  const target = useMemo(() => (focus && standGeom(focus) ? focusView(focus) : HOME), [focus]);
   useLayoutEffect(() => {
-    const el = svgRef.current, g = rotRef.current; if (!el || !g) return;
+    const el = svgRef.current, g = rotRef.current, cv = canRef.current; if (!el || !g || !cv) return;
     const c = cam.current;
-    // At rest the camera is a real viewBox + rotation, so the browser redraws the vectors sharply at any zoom.
-    // While moving it is a CSS transform on the GPU (fast, may be soft for a moment). Both describe the same view,
-    // so swapping between them in one frame is invisible.
     const rest = (v: View) => {
-      el.style.transform = "";
       el.setAttribute("viewBox", `${v.cx - v.size / 2} ${v.cy - v.size / 2} ${v.size} ${v.size}`);
       g.setAttribute("transform", `rotate(${v.rot} ${CX} ${CY})`);
+      el.style.setProperty("--k", String(600 / v.size));
     };
-    const moving = (v: View) => { el.setAttribute("viewBox", "0 0 600 600"); g.removeAttribute("transform"); el.style.transform = camCss(v); };
+    const show = (canvas: boolean) => { cv.style.visibility = canvas ? "visible" : "hidden"; el.style.visibility = canvas ? "hidden" : ""; };
     const now = performance.now();
     const from = c.dur ? lerpView(c.from, c.to, ease(Math.min(1, (now - c.t0) / c.dur))) : c.to;  // mid-flight? start from where it is
-    c.anim?.cancel();
+    cancelAnimationFrame(c.raf); clearTimeout(c.timer);
+    const prevFocus = c.focus; c.focus = focus;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
-    const dur = reduce || (from.size === target.size && from.cx === target.cx && from.rot === target.rot) ? 0 : 620;
-    const kIn = 600 / target.size, kOut = 600 / from.size;
-    Object.assign(c, { from, to: target, t0: now, dur, anim: undefined });
-    if (!dur) { el.style.setProperty("--k", String(kIn)); rest(target); setSettled(true); return; }
-    el.style.setProperty("--k", String(Math.max(kIn, kOut)));  // thin outlines for the most zoomed-in end
+    const dur = reduce || (from.size === target.size && from.cx === target.cx && from.rot === target.rot) ? 0 : 640;
+    Object.assign(c, { from, to: target, t0: now, dur });
+    if (!dur) { rest(target); show(false); c.alpha.clear(); setSettled(true); return; }
+
     setSettled(false);
-    moving(target);
-    const N = 36;
-    const frames = Array.from({ length: N + 1 }, (_, i) => ({ transform: camCss(lerpView(from, target, ease(i / N))), offset: i / N }));
-    const anim = el.animate(frames, { duration: dur, easing: "linear" });
-    c.anim = anim;
-    anim.onfinish = () => { el.style.setProperty("--k", String(kIn)); rest(target); c.dur = 0; c.anim = undefined; setSettled(true); };
+    const items = sceneOf(g, prevFocus, focus, c.alpha);
+    const box = cv.parentElement!.getBoundingClientRect(), dpr = Math.min(2, window.devicePixelRatio || 1);
+    cv.width = Math.round(box.width * dpr); cv.height = Math.round(box.height * dpr);
+    const ctx = cv.getContext("2d")!;
+    const W = cv.width;
+    const frame = (t: number) => {
+      const p = Math.min(1, Math.max(0, (t - c.t0) / dur)), e = ease(p);
+      const v = lerpView(from, target, e), k = 600 / v.size;
+      const camM = new DOMMatrix().translate(W / 2, W / 2).scale(W / v.size).translate(-v.cx, -v.cy).translate(CX, CY).rotate(v.rot).translate(-CX, -CY);
+      ctx.setTransform(1, 0, 0, 1, 0, 0); ctx.clearRect(0, 0, W, W);
+      for (const it of items) {
+        const a = it.a0 + (it.a1 - it.a0) * e; c.alpha.set(it.el, a);
+        if (a <= 0.003) continue;
+        ctx.save();
+        if (it.clip) { ctx.setTransform(camM.multiply(it.clip.m)); ctx.clip(it.clip.path); }
+        ctx.setTransform(camM.multiply(it.m)); ctx.globalAlpha = a;
+        drawItem(ctx, it, k);
+        ctx.restore();
+      }
+      if (p < 1) { c.raf = requestAnimationFrame(frame); return; }
+      finish();
+    };
+    const finish = () => { cancelAnimationFrame(c.raf); clearTimeout(c.timer); rest(target); show(false); c.dur = 0; c.alpha.clear(); setSettled(true); };
+    frame(now); show(true);  // first frame drawn before the swap, so there is no flash
+    c.raf = requestAnimationFrame(frame);
+    c.timer = window.setTimeout(finish, dur + 400);  // if frames are paused (hidden tab), still end on the sharp map
+    return () => { cancelAnimationFrame(c.raf); clearTimeout(c.timer); };
+  // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
   const tiers = blocks.length ? Math.max(...blocks.map((b) => b.tier)) + 1 : 1;
@@ -188,7 +279,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
         const { lines, fs } = fitName(s.name, R0 * rad(s.a0, s.a1) - 8, rb - R0 - 6, 10.5, out && row ? ["Sold out"] : []);
         const isFocus = focus === s.code;
         return (
-          <g key={i} className={`seg${out ? " out" : ""}${selected === s.code ? " sel" : ""}${isFocus ? " foc" : ""}`}
+          <g key={i} data-code={s.code} className={`seg${out ? " out" : ""}${selected === s.code ? " sel" : ""}${isFocus ? " foc" : ""}`}
              role="button" aria-label={`${s.name}${out ? ", unavailable" : ""}`} tabIndex={out || isFocus ? -1 : 0}
              onClick={() => !out && !isFocus && onSelect(s.code)} onKeyDown={(e) => { if (!out && !isFocus && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(s.code); } }}>
             <title>{s.name}</title>
@@ -205,6 +296,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
   const fg = focus ? standGeom(focus) : null;
   return (
     <div className="smap-cam">
+    <canvas ref={canRef} className="smap-canvas" aria-hidden="true" />
     <svg ref={svgRef} viewBox="0 0 600 600" role="img" aria-label={focus ? `${byCode[focus]?.stand_name ?? ""} stand, blocks` : `${venue} stand map`} className={`smap${focus ? " focus" : ""}${settled ? " settled" : ""}`}>
       <g ref={rotRef}>
         <defs><clipPath id="pitch"><circle cx={CX} cy={CY} r={172} /></clipPath></defs>

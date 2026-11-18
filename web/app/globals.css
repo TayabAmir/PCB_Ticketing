@@ -456,7 +456,8 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 .buy-grid>*,.map-stage,.seatpick,.sp-scroll{min-width:0}
 /* Map camera: the svg is drawn once and moved with a GPU transform (see StadiumMap) */
 .smap-cam{width:100%;max-width:640px;margin:0 auto;aspect-ratio:1;overflow:hidden;position:relative;contain:paint}
-.smap-cam>svg{display:block;width:100%;height:100%;transform-origin:50% 50%;backface-visibility:hidden}
+.smap-cam>svg{display:block;width:100%;height:100%}
+.smap-canvas{position:absolute;inset:0;width:100%;height:100%;visibility:hidden;pointer-events:none}
 .smap .seg path,.smap .strip path,.smap .gal path{stroke-width:calc(1px / var(--k,1))}
 .smap .blk{stroke-width:calc(2px / var(--k,1))}
 .smap .blk.picked,.smap .blk:focus-visible{stroke-width:calc(3.5px / var(--k,1))}
