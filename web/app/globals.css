@@ -486,9 +486,7 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 .smap.settled .blk,.smap.settled .blk-labels{animation:blkin .45s var(--ease) backwards}
 @keyframes blkin{from{opacity:0}}
 @media (prefers-reduced-motion:reduce){.smap .blk-ghosts path{animation-duration:3s}}
-/* Stand spinner (blocks view): drag / swipe sideways or use the side pills to turn to the next stand */
-.smap-cam.can-spin{touch-action:pan-y;cursor:grab}
-.smap-cam.can-spin.spinning{cursor:grabbing}
+/* Blocks view: side buttons to turn to the neighbouring stand */
 .spin-pill{position:absolute;top:56%;z-index:3;display:flex;align-items:center;gap:4px;max-width:38%;padding:7px 12px;border-radius:99px;border:1px solid var(--line2);background:rgba(255,255,255,.94);color:var(--g900);font-size:13px;font-weight:600;box-shadow:var(--shadow-md);cursor:pointer;animation:fadein .3s var(--ease);transition:background .15s,transform .15s}
 .spin-pill span{overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .spin-pill svg{flex:none}

@@ -205,7 +205,7 @@ function drawItem(ctx: CanvasRenderingContext2D, it: Item, k: number) {
 export default function StadiumMap({ venue, stands, selected, onSelect, focus = null, blocks = [], onBlock, spin = false }: {
   venue: string; stands: Availability[]; selected: string | null; onSelect: (code: string) => void;
   focus?: string | null; blocks?: BlockInfo[]; onBlock?: (code: string) => void;
-  /** Blocks view: allow turning to the neighbouring stand by dragging, swiping, sideways scrolling or arrow keys. */
+  /** Blocks view: side buttons (and arrow keys) turn the stadium to the neighbouring stand. */
   spin?: boolean;
 }) {
   const byCode = useMemo(() => Object.fromEntries(stands.map((s) => [s.stand_code, s])), [stands]);
@@ -232,10 +232,9 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
     const t = setTimeout(() => setReady(true), GHOST_MS); return () => clearTimeout(t);
   }, [settled, focus]);
   const cam = useRef<{ from: View; to: View; t0: number; dur: number; raf: number; timer: number; alpha: Map<object, number>; focus: string | null;
-    drag: Item[] | null; dragBlocks: Item[] }>(
-    { from: HOME, to: HOME, t0: 0, dur: 0, raf: 0, timer: 0, alpha: new Map(), focus: null, drag: null, dragBlocks: [] });
+    leaving: Item[] }>(
+    { from: HOME, to: HOME, t0: 0, dur: 0, raf: 0, timer: 0, alpha: new Map(), focus: null, leaving: [] });
   const target = useMemo(() => (focus && standGeom(focus) ? focusView(focus) : HOME), [focus]);
-  const targetRef = useRef(target); targetRef.current = target;
 
   // ---- camera helpers (refs only, so they are safe to call from event handlers) ----
   const rest = (v: View) => {
@@ -287,12 +286,12 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
   useLayoutEffect(() => {
     if (!svgRef.current || !rotRef.current || !canRef.current) return;
     const c = cam.current;
-    const from = current();  // mid-flight or mid-drag? start from where it is
+    const from = current();  // mid-flight? start from where it is
     cancelAnimationFrame(c.raf); clearTimeout(c.timer);
     const prevFocus = c.focus; c.focus = focus;
     const reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     const dur = reduce || (from.size === target.size && from.cx === target.cx && from.rot === target.rot) ? 0 : 640;
-    const leaving = c.dragBlocks; c.drag = null; c.dragBlocks = [];
+    const leaving = c.leaving; c.leaving = [];
     if (!dur) { c.to = target; c.dur = 0; rest(target); show(false); c.alpha.clear(); setSettled(true); return; }
 
     setSettled(false);
@@ -309,7 +308,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [target]);
 
-  // ---- spinner: in the blocks view, drag / swipe / trackpad sideways turns the stadium to the next stand ----
+  // ---- blocks view: side buttons turn the stadium to the neighbouring stand ----
   const avail = (code: string) => { const r = byCode[code]; return !!r && r.available > 0; };
   const order = SEGMENTS.filter((x): x is Stand => x.kind === "stand").map((x) => x.code);
   const neighbour = (dir: 1 | -1) => {  // 1 = the stand on the left of the screen (clockwise), -1 = on the right
@@ -321,82 +320,21 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
   const left = spin ? neighbour(1) : null, right = spin ? neighbour(-1) : null;
   /** Go to another stand, keeping this stand's blocks so they can fade out while the camera turns. */
   const spinTo = (code: string) => {
-    if (rotRef.current && !cam.current.drag) cam.current.dragBlocks = sceneOf(rotRef.current, focus, focus, cam.current.alpha, true).filter((it) => it.block);
+    if (rotRef.current) cam.current.leaving = sceneOf(rotRef.current, focus, focus, cam.current.alpha, true).filter((it) => it.block);
     onSelect(code);
   };
   const nb = useRef({ left, right, spinTo }); nb.current = { left, right, spinTo };
+  // Arrow keys do the same as the side buttons.
   useEffect(() => {
-    const box = svgRef.current?.parentElement; if (!box || !spin || !focus) return;
-    const c = cam.current;
-    const span = () => { const g = standGeom(focus)!; return g.a1 - g.a0; };
-    const degPerPx = () => (span() * 1.15) / box.clientWidth;
-    let dx = 0;
-    const startDrag = () => {
-      const from = current(); cancelAnimationFrame(c.raf); clearTimeout(c.timer); c.dur = 0; c.to = from;
-      const items = sceneOf(rotRef.current!, focus, focus, c.alpha, true);
-      c.drag = items; c.dragBlocks = items.filter((it) => it.block);
-      dx = (from.rot - targetRef.current.rot) / -degPerPx();
-      paint(items, from, 1); show(true);
-    };
-    const moveDrag = () => {
-      const lim = box.clientWidth * 1.4; const d = Math.max(-lim, Math.min(lim, dx));
-      const v = { ...targetRef.current, rot: targetRef.current.rot - d * degPerPx() };
-      c.to = v; paint(c.drag!, v, 1);
-    };
-    const endDrag = (vel: number) => {  // vel in px/ms, positive = towards the right
-      const items = c.drag; if (!items) return;
-      const goLeft = dx > box.clientWidth * 0.22 || vel > 0.45, goRight = dx < -box.clientWidth * 0.22 || vel < -0.45;
-      const next = goLeft ? nb.current.left : goRight ? nb.current.right : null;
-      if (next) { nb.current.spinTo(next); return; }  // the zoom effect carries on from where the drag left the camera
-      c.drag = null; c.dragBlocks = [];
-      run(c.to, targetRef.current, items, 360);  // not far enough: spring back
-    };
-
-    // Mouse / touch drag. touch-action: pan-y leaves vertical page scrolling to the browser.
-    let p: { id: number; x: number; y: number; on: boolean; hist: [number, number][] } | null = null, justDragged = false;
-    const down = (e: PointerEvent) => { if (e.button !== 0) return; p = { id: e.pointerId, x: e.clientX, y: e.clientY, on: false, hist: [] }; };
-    const move = (e: PointerEvent) => {
-      if (!p || e.pointerId !== p.id) return;
-      const ddx = e.clientX - p.x, ddy = e.clientY - p.y;
-      if (!p.on) { if (Math.abs(ddx) < 7 || Math.abs(ddx) < Math.abs(ddy)) return; p.on = true; try { box.setPointerCapture(e.pointerId); } catch { /* not capturable: still works while over the map */ } box.classList.add("spinning"); startDrag(); p.x = e.clientX - dx; }
-      dx = e.clientX - p.x; p.hist.push([performance.now(), e.clientX]); if (p.hist.length > 6) p.hist.shift();
-      moveDrag();
-    };
-    const up = (e: PointerEvent) => {
-      if (!p || e.pointerId !== p.id) return;
-      const was = p.on, h = p.hist; p = null;
-      if (!was) return;
-      box.classList.remove("spinning"); justDragged = true; setTimeout(() => { justDragged = false; }, 0);
-      const vel = h.length > 1 ? (h[h.length - 1][1] - h[0][1]) / Math.max(1, h[h.length - 1][0] - h[0][0]) : 0;
-      endDrag(vel);
-    };
-    const click = (e: MouseEvent) => { if (justDragged) { e.stopPropagation(); e.preventDefault(); } };
-    // Trackpad / shift-wheel sideways scroll: scrolling left shows the stand on the left.
-    let wheelT = 0;
-    const wheel = (e: WheelEvent) => {
-      if (Math.abs(e.deltaX) <= Math.abs(e.deltaY)) return;
-      e.preventDefault();
-      if (!c.drag) { startDrag(); }
-      dx -= e.deltaX; moveDrag();
-      clearTimeout(wheelT); wheelT = window.setTimeout(() => endDrag(0), 140);
-    };
+    if (!spin || !focus) return;
     const key = (e: KeyboardEvent) => {
       const t = e.target;
       if (e.altKey || e.ctrlKey || e.metaKey || (t instanceof Element && t.closest("input, textarea, select, [contenteditable]"))) return;
       if (e.key === "ArrowLeft" && nb.current.left) { e.preventDefault(); nb.current.spinTo(nb.current.left); }
       if (e.key === "ArrowRight" && nb.current.right) { e.preventDefault(); nb.current.spinTo(nb.current.right); }
     };
-    box.addEventListener("pointerdown", down); box.addEventListener("pointermove", move);
-    box.addEventListener("pointerup", up); box.addEventListener("pointercancel", up);
-    box.addEventListener("click", click, true); box.addEventListener("wheel", wheel, { passive: false });
     window.addEventListener("keydown", key);
-    return () => {
-      box.removeEventListener("pointerdown", down); box.removeEventListener("pointermove", move);
-      box.removeEventListener("pointerup", up); box.removeEventListener("pointercancel", up);
-      box.removeEventListener("click", click, true); box.removeEventListener("wheel", wheel);
-      window.removeEventListener("keydown", key); clearTimeout(wheelT); box.classList.remove("spinning");
-    };
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    return () => window.removeEventListener("keydown", key);
   }, [spin, focus]);
 
   const tiers = blocks.length ? Math.max(...blocks.map((b) => b.tier)) + 1 : 1;
@@ -437,7 +375,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
 
   const fg = focus ? standGeom(focus) : null;
   return (
-    <div className={`smap-cam${spin ? " can-spin" : ""}`}>
+    <div className="smap-cam">
     <canvas ref={canRef} className="smap-canvas" aria-hidden="true" />
     {spin && settled && left && <button type="button" className="spin-pill l" onClick={() => spinTo(left)} aria-label={`Next stand on the left: ${byCode[left]?.stand_name}`}>
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg><span>{byCode[left]?.stand_name}</span></button>}
