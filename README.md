@@ -2,6 +2,12 @@
 
 Gaddafi Stadium pilot. FastAPI backend (`backend/`), Next.js web app (`web/`: fan site, admin, gate scanner at `/gate`).
 
+## Integrated Azure deployment
+
+The PCB site uses the TypeScript Tickets service for fixture and availability reads and the Orders service for fan booking history. FastAPI and PostgreSQL own checkout, payment, assigned seats and gate admission. The private services use MongoDB and NATS Streaming. The local development setup below uses PostgreSQL reads by default.
+
+[Azure deployment, verification and rollback guide](docs/azure-pcb.md)
+
 ## Run locally
 ```bash
 docker compose -p pcbticketing up -d db redis mailpit        # Postgres :5433, Redis :6380, Mailpit :8026

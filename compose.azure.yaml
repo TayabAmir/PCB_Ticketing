@@ -1,0 +1,126 @@
+name: pcb
+x-restart: &restart
+  restart: unless-stopped
+x-app: &app
+  <<: *restart
+  image: pcb-api:${PCB_RELEASE:-local}
+  build: ./backend
+  environment: &api-env
+    ENV: production
+    DEMO_SEED_PASSWORD: ${PCB_SEED_PASSWORD:?required}
+    DATABASE_URL: postgresql+psycopg://pcb:${PCB_DB_PASSWORD:?use a hex secret}@db:5432/pcb
+    REDIS_URL: redis://redis:6379/0
+    DEMO_MODE: "true"
+    PAYMENT_PROVIDER: mock
+    EMAIL_BACKEND: memory
+    PUBLIC_BASE_URL: https://${PCB_DOMAIN:?set existing hostname}
+    JWT_SECRET: ${PCB_JWT_SECRET:?required}
+    QR_SECRET: ${PCB_QR_SECRET:?required}
+    CNIC_KEY: ${PCB_CNIC_KEY:?required}
+    CNIC_HASH_KEY: ${PCB_CNIC_HASH_KEY:?required}
+    WEBHOOK_SECRET: ${PCB_WEBHOOK_SECRET:?required}
+    PROJECTION_TOKEN: ${PROJECTION_TOKEN:?required}
+    PROJECTION_READS: ${PROJECTION_READS:-true}
+    TRUST_PROXY: "true"
+  depends_on:
+    migrate: { condition: service_completed_successfully }
+x-view: &view
+  <<: *restart
+  image: pcb-services:${PCB_RELEASE:-local}
+  build: ./services
+  depends_on: [mongo, stan]
+  environment: &view-env
+    PROJECTION_TOKEN: ${PROJECTION_TOKEN:?required}
+    NATS_URL: nats://stan:4222
+    NATS_CLUSTER_ID: pcb
+  healthcheck:
+    test: ["CMD", "node", "-e", "fetch('http://localhost:3000/health/ready').then(r=>process.exit(r.ok?0:1))"]
+    interval: 15s
+    timeout: 5s
+    retries: 8
+services:
+  db:
+    <<: *restart
+    image: postgres:16
+    environment: { POSTGRES_USER: pcb, POSTGRES_DB: pcb, POSTGRES_PASSWORD: "${PCB_DB_PASSWORD:?required}" }
+    volumes: [pgdata:/var/lib/postgresql/data]
+    healthcheck:
+      test: ["CMD", "pg_isready", "-U", "pcb", "-d", "pcb"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+  redis:
+    <<: *restart
+    image: redis:7-alpine
+    volumes: [redisdata:/data]
+  mongo:
+    <<: *restart
+    image: mongo:8.0
+    command: ["mongod", "--wiredTigerCacheSizeGB", "0.25"]
+    volumes: [mongodata:/data/db]
+  stan:
+    <<: *restart
+    image: nats-streaming:0.25.6-alpine
+    command: ["-cid","pcb","-store","file","-dir","/data"]
+    volumes: [standata:/data]
+  migrate:
+    <<: *app
+    restart: "no"
+    command: ["alembic", "upgrade", "head"]
+    depends_on:
+      db: { condition: service_healthy }
+  api:
+    <<: *app
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/health', timeout=3)"]
+      interval: 5s
+      timeout: 4s
+      retries: 12
+  relay:
+    <<: *app
+    command: ["python","-m","app.projection_relay"]
+  worker:
+    <<: *app
+    command: ["celery","-A","app.celery_app:celery","worker","--concurrency=1","-l","INFO"]
+  scheduler:
+    <<: *app
+    command: ["celery","-A","app.celery_app:celery","beat","-l","INFO"]
+  tickets:
+    <<: *view
+    environment:
+      <<: *view-env
+      MONGO_URI: mongodb://mongo:27017/pcb_tickets
+  orders:
+    <<: *view
+    command: ["node","build/orders.js"]
+    environment:
+      <<: *view-env
+      MONGO_URI: mongodb://mongo:27017/pcb_orders
+  web:
+    <<: *restart
+    image: pcb-web:${PCB_RELEASE:-local}
+    build: ./web
+    environment: { API_URL: "http://api:8000" }
+  preview:
+    <<: *restart
+    image: caddy:2-alpine
+    ports: ["127.0.0.1:18080:8080"]
+    volumes: [./infra/preview.Caddyfile:/etc/caddy/Caddyfile:ro]
+  caddy:
+    <<: *restart
+    profiles: [public]
+    image: caddy:2-alpine
+    environment:
+      PCB_DOMAIN: ${PCB_DOMAIN}
+    ports: ["80:80","443:443"]
+    volumes:
+      - ./infra/Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddydata:/data
+volumes:
+  pgdata:
+  redisdata:
+  mongodata:
+  standata:
+  caddydata:
+    external: true
+    name: ${PCB_CADDY_VOLUME:-tessera_caddy-data}

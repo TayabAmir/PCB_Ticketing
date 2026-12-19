@@ -53,7 +53,8 @@ def _bulk(db, model, rows):
 def populate(db):
     rnd = random.Random(7)
     now = datetime.now(timezone.utc)
-    pwd = hash_password("password123")
+    from .seed import seed_password
+    pwd = hash_password(seed_password())
     admin = db.scalar(select(User).where(User.email == "admin@example.com"))
     fan = db.scalar(select(User).where(User.email == "fan@example.com"))
 

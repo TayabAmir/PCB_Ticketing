@@ -6,7 +6,7 @@ from pydantic import BaseModel, EmailStr
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
 
-from . import seating, services
+from . import projections, seating, services
 from .config import settings
 from .db import get_db
 from .models import (Booking, BookingItem, BookingStatus, CnicClaim, Enclosure, Event, EventDay,
@@ -398,9 +398,12 @@ def demo_sale_in_a_minute(db: Session = Depends(get_db), a: User = Depends(admin
     if not settings.demo_mode:
         raise HTTPException(404, "Not found")
     now_ = datetime.now(timezone.utc)
+    view = projections.read(db, "event", "/events")
+    if view is not None:
+        return view
     evs = db.scalars(select(Event).where(Event.published.is_(True))).all()
-    ev = next((e for e in evs if e.sale_opens_at and e.sale_opens_at > now_ and "India" in e.name), None) \
-        or next((e for e in evs if e.sale_opens_at is None or e.sale_opens_at > now_), None)
+    ev = next((e for e in evs if e.sale_opens_at and services._aware(e.sale_opens_at) > now_ and "India" in e.name), None) \
+        or next((e for e in evs if e.sale_opens_at is None or services._aware(e.sale_opens_at) > now_), None)
     if not ev:
         raise HTTPException(409, "Every match is already on sale. Reset the demo data first.")
     ev.sale_opens_at = now_ + timedelta(seconds=60)
@@ -424,6 +427,11 @@ def list_events(db: Session = Depends(get_db)):
 
 @router.get("/event-days/{day_id}/availability", dependencies=[by_ip("public", "rate_public_per_min")])
 def availability(day_id: str, db: Session = Depends(get_db)):
+    view = projections.read(db, "day", projections.resource("/days/", day_id), day_id)
+    return view if view is not None else sql_availability(day_id, db)
+
+
+def sql_availability(day_id, db):
     day = db.get(EventDay, day_id)
     ev = db.get(Event, day.event_id) if day else None
     if not ev or not ev.published:
@@ -462,6 +470,11 @@ def seat_map(day_id: str, code: str, db: Session = Depends(get_db)):
 
 @router.get("/events/{event_id}", dependencies=[by_ip("public", "rate_public_per_min")])
 def event_detail(event_id: str, db: Session = Depends(get_db)):
+    view = projections.read(db, "event", projections.resource("/events/", event_id), event_id)
+    return view if view is not None else sql_event_detail(event_id, db)
+
+
+def sql_event_detail(event_id, db):
     e = db.get(Event, event_id)
     if not e or not e.published:
         raise HTTPException(404, "Match not found")
@@ -554,6 +567,9 @@ def create_booking(body: BookingIn, idempotency_key: Optional[str] = Header(None
 
 @router.get("/bookings")
 def my_bookings(db: Session = Depends(get_db), u: User = Depends(current_user)):
+    view = projections.read(db, "booking", projections.resource("/users/", u.id, "/bookings"), owner=u.id)
+    if view is not None:
+        return view
     rows = db.scalars(select(Booking).where(Booking.user_id == u.id)
                       .order_by(Booking.created_at.desc())).all()
     return _with_event(db, rows)

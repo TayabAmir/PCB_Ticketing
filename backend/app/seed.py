@@ -24,14 +24,22 @@ STANDS = [
     ("hanif-muhammad", "Hanif Muhammad", "general", 5, 3000, 1500), ("imtiaz-ahmed", "Imtiaz Ahmed", "general", 4, 3000, 1500),
     ("saeed-ahmed", "Saeed Ahmed", "general", 12, 3000, 1500), ("inzimam", "Inzimam", "general", 13, 3000, 1500),
 ]
-PASSWORD = "password123"  # dev only
+from .config import settings
+
+
+def seed_password():
+    if settings.demo_seed_password:
+        return settings.demo_seed_password
+    if settings.env == "production":
+        raise RuntimeError("Set DEMO_SEED_PASSWORD before seeding a hosted prototype")
+    return "password123"  # local fixtures
 CAT_NAME = {"vvip": "VVIP", "vip": "VIP", "premium": "Premium", "first": "First Class", "general": "General", "pavilion": "Main Pavilion"}
 
 
 def user(db, email, role, name):
     u = db.scalar(select(User).where(User.email == email))
     if not u:
-        u = User(email=email, password_hash=hash_password(PASSWORD), role=role, full_name=name)
+        u = User(email=email, password_hash=hash_password(seed_password()), role=role, full_name=name)
         db.add(u)
     return u
 
@@ -107,7 +115,7 @@ def main():
             return
         load_sample(db)
         db.commit()
-        print("Seeded. Logins (password %s): admin@example.com, gate10@example.com, fan@example.com" % PASSWORD)
+        print("Seeded the PCB prototype accounts.")
 
 
 if __name__ == "__main__":

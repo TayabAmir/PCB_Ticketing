@@ -2,6 +2,10 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
 class Settings(BaseSettings):
+    projection_reads: bool = False
+    tickets_url: str = "http://tickets:3000"
+    orders_url: str = "http://orders:3000"
+    projection_token: str = ""
     database_url: str = "postgresql+psycopg://pcb:pcb@localhost:5433/pcb"
     jwt_secret: str = "dev-secret-change-me-dev-secret-change-me"
     jwt_expire_minutes: int = 60 * 12
@@ -14,6 +18,7 @@ class Settings(BaseSettings):
     max_tickets_per_booking: int = 6
     payment_provider: str = "mock"  # mock | safepay
     payment_methods: str = "card,jazzcash,easypaisa,raast"  # enabled methods, in display order; remove one to switch it off
+    demo_seed_password: str = ""
     demo_mode: bool = False  # public prototype: simulated payments allowed, banner shown, sample data can be reset. Never use with real customers
     webhook_secret: str = "dev-webhook-secret-dev-webhook-secret"
     public_base_url: str = "http://localhost:3000"  # where the mock checkout page lives (web app)
