@@ -19,3 +19,5 @@ next-env.d.ts
 celerybeat-schedule*
 backend/loadtest/data.json
 backend/loadtest/results.json
+
+.video/
