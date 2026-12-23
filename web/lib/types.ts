@@ -8,3 +8,12 @@ export interface SeatMap { inventory_id: string; stand_code: string; stand_name:
 export interface Booking { id: string; status: string; total_pkr: number; expires_at: string; seats?: string[]; items: { inventory_id: string; quantity: number; unit_price_pkr: number; enclosure?: string }[]; event?: { name: string; home_team: string | null; away_team: string | null; category: string; starts_at: string; venue: string } }
 export interface PayMethod { code: string; label: string; hint: string; field: "card" | "mobile" | "qr" }
 export interface Ticket { id: string; status: string; booking_id: string; event: string; match_category: string; home_team: string | null; away_team: string | null; venue: string; starts_at: string; enclosure: string; seat: string | null; seat_label: string; category: string; gate_number: number | null; qr_token: string; holder_name: string; cnic: string | null; requires_cnic: boolean }
+
+export interface MapStand { kind: "stand"; code: string; name: string; cat: string; a0: number; a1: number; gate: number | null; thin: boolean }
+export interface MapStrip { kind: "strip"; name: string; a0: number; a1: number; gate: number }
+export interface VenueMap {
+  slug: string;
+  categories: Record<string, { color: string; label: string }>;
+  segments: (MapStand | MapStrip)[];
+  annotations: { name: string; a0: number; a1: number; band: "gallery" | "outer" }[];
+}

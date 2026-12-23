@@ -51,6 +51,8 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
             raise HTTPException(409, "This match day has already taken place")
         events[ev0.id] = ev0
         invs[inv_id] = inv0
+    if len({event.venue_id for event in events.values()}) > 1:
+        raise HTTPException(422, "Book tickets for one venue at a time")
     for ev0 in events.values():
         opens, closes = _aware(ev0.sale_opens_at), _aware(ev0.sale_closes_at)
         if not opens or cur < opens:
@@ -73,16 +75,21 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
 
     # Cheap availability check WITHOUT locking: once a stand is sold out, the stampede of later requests is
     # answered immediately and never queues on the stand's counter row.
-    stand_cap = {}
+    venue_id = next(iter(events.values())).venue_id
+    stand_layout = {}
     for inv_id, qty, seats in lines:
         inv0 = invs[inv_id]
         if inv0.capacity - inv0.sold - inv0.reserved < qty:
             raise HTTPException(409, "Not enough tickets available")
-        stand_cap[inv_id] = db.get(Enclosure, inv0.enclosure_id).capacity
+        enc = db.get(Enclosure, inv0.enclosure_id)
+        if enc.venue_id != venue_id:
+            raise HTTPException(422, "Enclosure belongs to another venue")
+        blocks = seating.configured_blocks(enc)
+        stand_layout[inv_id] = (enc.capacity, blocks)
         if seats is not None:
             if len(seats) != qty or len(set(seats)) != qty:
                 raise HTTPException(422, "Pick one seat for each ticket")
-            if any(not seating.is_valid(stand_cap[inv_id], x) for x in seats):
+            if any(not seating.is_valid(enc.capacity, x, blocks) for x in seats):
                 raise HTTPException(422, "Unknown seat")
             gone = _taken_of(db, inv_id, seats)  # cheap check without locking, before doing any writes
             if gone:
@@ -104,7 +111,7 @@ def reserve(db: Session, user_id: str, lines: list, idempotency_key: Optional[st
             db.add(CnicClaim(event_id=id_event.id, cnic_hash=pii.cnic_hash(cnic_digits), booking_id=booking.id))
             db.flush()
         for inv_id, qty, seats in lines:
-            _hold_seats(db, booking.id, inv_id, stand_cap[inv_id], qty, seats)
+            _hold_seats(db, booking.id, inv_id, *stand_layout[inv_id], qty, seats)
         # ... and the contended stand counter is locked LAST, held only for this statement and the commit.
         for inv_id, qty, _ in sorted(lines, key=lambda x: x[0]):  # stable order avoids deadlocks
             # Single atomic statement: only succeeds if capacity remains (the authoritative oversell guard).
@@ -150,7 +157,7 @@ class SeatTaken(HTTPException):
         super().__init__(409, _seat_msg(gone) if gone else "One of those seats was just taken. Please pick other seats.")
 
 
-def _hold_seats(db: Session, booking_id: str, inv_id: str, capacity: int, qty: int, seats: Optional[list]):
+def _hold_seats(db: Session, booking_id: str, inv_id: str, capacity: int, blocks: tuple, qty: int, seats: Optional[list]):
     """Insert one SeatHold per seat inside a savepoint. The (inventory, seat) unique constraint is the guard:
     a seat someone else holds raises, never double-books. Chosen seats fail with a clear message; automatic picks
     simply try other free seats."""
@@ -158,7 +165,7 @@ def _hold_seats(db: Session, booking_id: str, inv_id: str, capacity: int, qty: i
         pick = seats
         if pick is None:
             taken = set(db.scalars(select(SeatHold.seat).where(SeatHold.inventory_id == inv_id)))
-            pick = seating.pick_free(capacity, taken, qty)
+            pick = seating.pick_free(capacity, taken, qty, blocks=blocks)
             if not pick:
                 raise HTTPException(409, "Not enough tickets available")
         try:

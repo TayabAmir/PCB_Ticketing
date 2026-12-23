@@ -63,4 +63,4 @@ def match(client, admin_headers):
     inv = client.post("/api/admin/inventory", json={"event_day_id": ev["day_ids"][0], "enclosure_id": enc,
                       "price_pkr": 5000, "capacity": 5}, headers=admin_headers).json()["id"]
     client.post(f"/api/admin/events/{ev['id']}/publish", headers=admin_headers)
-    return {"inv": inv, "day": ev["day_ids"][0]}
+    return {"venue": v, "inv": inv, "day": ev["day_ids"][0]}

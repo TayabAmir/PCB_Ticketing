@@ -8,7 +8,7 @@ import Select from "@/components/Select";
 import { Flag } from "@/components/Flag";
 import { FORMATS, TEAMS, matchTitle, ordinal } from "@/lib/teams";
 
-interface Venue { id: string; name: string; enclosures: { id: string; name: string; code: string; category: string; capacity: number }[] }
+interface Venue { categories?: Record<string, { label: string }>; id: string; name: string; enclosures: { id: string; name: string; code: string; category: string; capacity: number }[] }
 const CAT_NAME: Record<string, string> = { vvip: "VVIP", vip: "VIP", premium: "Premium", first: "First Class", general: "General", pavilion: "Main Pavilion" };
 interface StandRow { on: boolean; price: string; cap: string }
 
@@ -57,6 +57,7 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
     setHeld(Object.fromEntries(venue.enclosures.map((e) => [e.id, Math.max(0, ...inv.filter((r) => r.enclosure_id === e.id).map((r) => r.sold + r.reserved))])));
   }, [venue, detail, editing]);
   const iso = (v: string) => new Date(`${v}:00+05:00`).toISOString();
+  const categoryName = (code: string) => venue?.categories?.[code]?.label ?? CAT_NAME[code] ?? code;
   const cats = Array.from(new Set(venue?.enclosures.map((x) => x.category) ?? []));
   const setCatPrice = (cat: string, price: string) => setRows((r) => Object.fromEntries(Object.entries(r).map(([id, row]) => [id, venue?.enclosures.find((x) => x.id === id)?.category === cat ? { ...row, price } : row])));
   const setRow = (id: string, p: Partial<StandRow>) => setRows((r) => ({ ...r, [id]: { ...r[id], ...p } }));
@@ -89,7 +90,7 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
           for (const day of d2.days) {
             const cur = d2.inventory.find((i) => i.event_day_id === day.id && i.enclosure_id === x.id);
             setBusy(`Saving stands… ${x.name}`);
-            if (r.on && !cur) await api("/admin/inventory", { method: "POST", json: { event_day_id: day.id, enclosure_id: x.id, category_name: CAT_NAME[x.category] ?? x.category, price_pkr: Number(r.price), capacity: Number(r.cap) } });
+            if (r.on && !cur) await api("/admin/inventory", { method: "POST", json: { event_day_id: day.id, enclosure_id: x.id, category_name: categoryName(x.category), price_pkr: Number(r.price), capacity: Number(r.cap) } });
             else if (r.on && cur && (cur.price_pkr !== Number(r.price) || cur.capacity !== Number(r.cap))) await api(`/admin/inventory/${cur.id}`, { method: "PATCH", json: { price_pkr: Number(r.price), capacity: Number(r.cap) } });
             else if (!r.on && cur) await api(`/admin/inventory/${cur.id}`, { method: "DELETE" });
           }
@@ -107,7 +108,7 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
       let n = 0; const total = ev.day_ids.length * active.length;
       for (const day of ev.day_ids) for (const x of active) {
         setBusy(`Setting up stands… ${++n}/${total}`);
-        await api("/admin/inventory", { method: "POST", json: { event_day_id: day, enclosure_id: x.id, category_name: CAT_NAME[x.category] ?? x.category, price_pkr: Number(rows[x.id].price), capacity: Number(rows[x.id].cap) } });
+        await api("/admin/inventory", { method: "POST", json: { event_day_id: day, enclosure_id: x.id, category_name: categoryName(x.category), price_pkr: Number(rows[x.id].price), capacity: Number(rows[x.id].cap) } });
       }
       if (publish) await api(`/admin/events/${ev.id}/publish?published=true`, { method: "POST" });
       router.push("/admin/matches");
@@ -168,7 +169,7 @@ export default function MatchForm({ eventId }: { eventId?: string }) {
         <p className="small muted" style={{ margin: "0 0 10px" }}>Applied to every match day. {editing ? "A stand with bookings can't be switched off. Price changes apply to new bookings only." : ""} Capacity can't exceed the stand's physical capacity.</p>
         <div className="toolbar" aria-label="Set price by stand type">
           <span className="small muted">Set price by type:</span>
-          {cats.map((c) => <label key={c} className="small" style={{ display: "flex", alignItems: "center", gap: 6 }}>{CAT_NAME[c] ?? c}<input className="input" style={{ width: 90 }} type="number" min={0} aria-label={`Price for all ${CAT_NAME[c] ?? c} stands`} onChange={(e) => setCatPrice(c, e.target.value)} /></label>)}
+          {cats.map((c) => <label key={c} className="small" style={{ display: "flex", alignItems: "center", gap: 6 }}>{categoryName(c)}<input className="input" style={{ width: 90 }} type="number" min={0} aria-label={`Price for all ${categoryName(c)} stands`} onChange={(e) => setCatPrice(c, e.target.value)} /></label>)}
         </div>
         <div style={{ overflowX: "auto" }}><table className="t"><thead><tr><th>On sale</th><th>Stand</th><th>Type</th><th>Price (PKR)</th><th>Capacity</th></tr></thead><tbody>
           {venue?.enclosures.map((x) => { const r = rows[x.id]; if (!r) return null; return (

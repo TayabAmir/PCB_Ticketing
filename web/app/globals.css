@@ -494,3 +494,5 @@ body:has(.scan) .topbar, body:has(.scan) .footer{display:none}
 .spin-pill:focus-visible{outline:2px solid var(--g700);outline-offset:2px}
 .spin-pill.l{left:8px}.spin-pill.r{right:8px}
 @media (max-width:560px){.spin-pill{font-size:12px;padding:6px 9px}}
+
+.venue-choices { display: flex; flex-wrap: wrap; gap: .5rem; padding: 1rem 0; }

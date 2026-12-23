@@ -2,7 +2,7 @@
 
 An independent, community-driven initiative to modernize digital cricket ticketing and stadium admission **across Pakistan**. The project aims to make match discovery, assigned-seat booking, digital checkout, QR-based admission, and event management accessible across cricket venues nationwide, through a reusable platform that contributors can adapt to their own cities and stadiums.
 
-**Project status:** Minimum viable product (MVP) / pre-pilot prototype. Gaddafi Stadium, Lahore, is the first reference implementation. Multi-venue configuration and additional stadium integrations are active development goals, not a claim of current nationwide support.
+**Project status:** Minimum viable product (MVP) / pre-pilot prototype. Gaddafi Stadium, Lahore, is the first reference implementation. The demo also includes Riverbend Oval, a fictional second venue for testing independent seating, inventory and gate assignments.
 
 **Independence and affiliation:** This is a self-initiated project. It was not commissioned, requested, approved, or endorsed by the Pakistan Cricket Board (PCB), and is not an official PCB service. The long-term goal is to refine the platform with community contributions and present it to PCB for consideration as a potential solution. No partnership or live adoption is claimed. All demo fixtures, prices, capacities, identities, and transactions are illustrative.
 
@@ -24,8 +24,8 @@ Gaddafi Stadium is the starting point, not a geographic restriction. The goal is
 
 | Area | Project status | Contribution opportunity |
 | --- | --- | --- |
-| Lahore | Initial reference demo: Gaddafi Stadium | Improve the existing configuration and remove venue-specific assumptions from shared components. |
-| Karachi | Proposed | Research publicly documented venue information and implement a validated venue profile once the shared framework is available. |
+| Lahore | Initial reference demo: Gaddafi Stadium | Maintain the original 17-stand layout and seat identifiers. |
+| Karachi | Proposed | Research publicly documented venue information and implement a validated venue profile using the shared schema. |
 | Rawalpindi / Islamabad | Proposed | Add a reusable stadium profile, test event filtering, and validate example seat availability. |
 | Multan | Proposed | Implement a configurable layout and fictional match fixtures. |
 | Faisalabad | Proposed | Help document venue-specific layouts and test accessibility. |
@@ -243,7 +243,7 @@ alembic upgrade head
 python -m app.seed
 ```
 
-The example environment sets `ENV=dev` so the local development defaults are accepted. The seed script creates a sample stadium, 17 stands, 16 gates, eight fixtures, staff and fan accounts, and synthetic transaction and attendance data.
+The example environment sets `ENV=dev` so the local development defaults are accepted. The seed creates eight Lahore fixtures with the original 17 stands and 16 gates, plus a fictional Riverbend exhibition fixture with two enclosures. Use the venue filter under **Fixtures** to try either stadium. Running the seed again after upgrading a Lahore demo adds Riverbend without resetting sales. See the [venue contribution guide](docs/venue-contribution-guide.md) for the profile schema and provisioning steps.
 
 To enable demo banners and the administrative demo controls, add the following line to `backend/.env` before starting the API:
 
@@ -501,9 +501,9 @@ The following are proposed community development priorities, not claims of deliv
 
 - [ ] Improve contributor onboarding, accessibility, and documentation.
 - [ ] Strengthen automated booking-concurrency, admission, projection-recovery, and security tests.
-- [ ] Extract the existing Lahore-specific stadium renderer configuration into a validated, reusable venue model.
-- [ ] Build venue-selection and city-based fixture discovery, with a safe list-based fallback for venues without a map.
-- [ ] Add a second fictional venue as a reference and test event, enclosure, seat, staff, and ticket isolation across venues.
+- [x] Extract the existing Lahore-specific stadium renderer configuration into a validated, reusable venue model.
+- [x] Filter fixtures by venue and provide a list-based fallback for venues without a map.
+- [x] Add a second fictional venue as a reference and test event, enclosure, seat, staff, and ticket isolation across venues.
 - [ ] Accept community-maintained stadium profiles from Karachi, Rawalpindi/Islamabad, Multan, Faisalabad, Peshawar, and other regions, after validation.
 - [ ] Support venue-specific branding and operating policies without duplicating shared booking and admission logic.
 - [ ] Complete and validate a real payment-provider integration in a sandbox, subject to applicable approvals.
@@ -515,7 +515,7 @@ Community feedback and implementation constraints will guide priorities. A pilot
 
 ## Contributing
 
-Developers, testers, designers, security researchers, and cricket enthusiasts from any region are welcome. Contributions may focus on a particular city or stadium, or on shared APIs, accessibility, translations, security, testing, or infrastructure. See the [venue contribution guide](docs/venue-contribution-guide.md) for the proposed framework, stadium additions, and practical acceptance criteria.
+Developers, testers, designers, security researchers, and cricket enthusiasts from any region are welcome. Contributions may focus on a particular city or stadium, or on shared APIs, accessibility, translations, security, testing, or infrastructure. See the [venue contribution guide](docs/venue-contribution-guide.md) for the profile contract, stadium additions, and practical acceptance criteria.
 
 Read [CONTRIBUTING.md](CONTRIBUTING.md) and the [Code of Conduct](CODE_OF_CONDUCT.md) before opening an issue or pull request. Follow the [Security Policy](SECURITY.md) for private vulnerability reporting. See the [Changelog](CHANGELOG.md) for project evolution.
 

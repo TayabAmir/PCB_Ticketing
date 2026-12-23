@@ -18,7 +18,7 @@ export function defaultMatch(events: AdminEvent[]): AdminEvent | undefined {
     ?? events.find((e) => start(e) > now) ?? events[0];
 }
 
-export interface AdminEvent { id: string; name: string; published: boolean; requires_cnic: boolean; days: { id: string; starts_at: string }[] }
+export interface AdminEvent { venue_id: string; id: string; name: string; published: boolean; requires_cnic: boolean; days: { id: string; starts_at: string }[] }
 
 export function useAdminEvents() {
   const [events, setEvents] = useState<AdminEvent[]>([]); const [loaded, setLoaded] = useState(false);

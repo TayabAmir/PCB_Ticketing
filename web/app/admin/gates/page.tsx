@@ -5,7 +5,7 @@ import Select from "@/components/Select";
 import { Card, ErrorNote, StatusTag, useAdminEvents } from "@/components/admin";
 import { SkRows } from "@/components/Skeleton";
 
-interface Gate { id: string; number: number | null; name: string; online: boolean }
+interface Gate { venue_id: string; id: string; number: number | null; name: string; online: boolean }
 interface Op { id: string; email: string; full_name: string; gate_id: string | null; event_day_id: string | null }
 
 export default function GatesStaff() {
@@ -22,13 +22,13 @@ export default function GatesStaff() {
   }, []);
   useEffect(() => { void load(); const t = setInterval(() => load(true), 10000); return () => clearInterval(t); }, [load]);
 
-  const days = s.events.flatMap((e) => e.days.map((d, i) => ({ id: d.id, label: `${e.name}${e.days.length > 1 ? ` · Day ${i + 1}` : ""} · ${new Date(d.starts_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` })));
+  const days = s.events.flatMap((e) => e.days.map((d, i) => ({ id: d.id, venue: e.venue_id, label: `${e.name}${e.days.length > 1 ? ` · Day ${i + 1}` : ""} · ${new Date(d.starts_at).toLocaleDateString("en-GB", { day: "numeric", month: "short" })}` })));
   const gateName = (id: string | null) => { const g = gates.find((x) => x.id === id); return g ? g.name : "—"; };
   const dayName = (id: string | null) => days.find((d) => d.id === id)?.label ?? "—";
   async function run(fn: () => Promise<unknown>, msg: string) { setErr(""); setOk(""); try { await fn(); setOk(msg); await load(); } catch (e) { setErr((e as Error).message); } }
 
   async function assign(o: Op) {
-    const p = pick[o.id] ?? { gate: o.gate_id ?? gates[0]?.id ?? "", day: o.event_day_id ?? days[0]?.id ?? "" };
+    const p = pick[o.id] ?? { gate: o.gate_id ?? "", day: o.event_day_id ?? "" };
     if (!p.gate || !p.day) { setErr("Choose a gate and a match day."); return; }
     await run(() => api("/admin/gate-assignments", { method: "PUT", json: { user_id: o.id, gate_id: p.gate, event_day_id: p.day } }), `${o.email} assigned.`);
   }
@@ -48,8 +48,11 @@ export default function GatesStaff() {
               <td><b>{o.full_name || o.email}</b><div className="small muted">{o.email}</div></td>
               <td>{gateName(o.gate_id)}</td><td className="small">{dayName(o.event_day_id)}</td>
               <td><div className="row-actions">
-                <Select ariaLabel={`Gate for ${o.email}`} width={150} placeholder="Gate" value={p.gate} onChange={(v) => setPick({ ...pick, [o.id]: { ...p, gate: v } })} options={gates.map((g) => ({ value: g.id, label: g.name }))} />
-                <Select ariaLabel={`Match day for ${o.email}`} width={240} placeholder="Match day" searchable value={p.day} onChange={(v) => setPick({ ...pick, [o.id]: { ...p, day: v } })} options={days.map((d) => ({ value: d.id, label: d.label }))} />
+                <Select ariaLabel={`Match day for ${o.email}`} width={240} placeholder="Match day" searchable value={p.day}
+                  onChange={day => setPick({ ...pick, [o.id]: { day, gate: "" } })} options={days.map(d => ({ value: d.id, label: d.label }))} />
+                <Select ariaLabel={`Gate for ${o.email}`} width={150} placeholder="Gate" value={p.gate} disabled={!p.day}
+                  onChange={gate => setPick({ ...pick, [o.id]: { ...p, gate } })}
+                  options={gates.filter(g => g.venue_id === days.find(d => d.id === p.day)?.venue).map(g => ({ value: g.id, label: g.name }))} />
                 <button className="btn btn-primary btn-sm" onClick={() => assign(o)}>{o.gate_id ? "Update" : "Assign"}</button>
                 {o.gate_id && <button className="btn btn-text-danger btn-sm" onClick={() => run(() => api(`/admin/gate-assignments/${o.id}`, { method: "DELETE" }), `${o.email} unassigned.`)}>Unassign</button>}
               </div></td>

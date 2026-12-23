@@ -10,7 +10,7 @@ The city shortlist below is informed by the [PCB's March 2026 PSL venue announce
 
 | Workstream | Suggested scope | Status |
 | --- | --- | --- |
-| Lahore | Preserve the reference venue; remove shared-component hardcoding | Existing reference implementation; improvement proposed |
+| Lahore | Preserve the reference venue; remove shared-component hardcoding | Validated reference profile |
 | Karachi | First additional real-world-inspired venue profile | Proposed, pending shared configuration contract |
 | Rawalpindi / Islamabad | Venue profile and city/venue browsing behaviour | Proposed |
 | Multan | Venue profile and sample fixtures | Proposed |
@@ -20,17 +20,28 @@ The city shortlist below is informed by the [PCB's March 2026 PSL venue announce
 
 Priorities can change based on contributor interest and maintainer review. Work on a venue does not require physically visiting the venue or accessing its operational systems.
 
-## Phase 1: establish the shared venue framework
+## Venue configuration
 
-Before adding multiple stadium-specific profiles, agree on the shared configuration contract. In the previously reviewed MVP, the backend already models venues, enclosures, events, inventory and gate assignments, but the stadium map includes a Lahore-specific segment definition. Verify these assumptions against the current branch before making changes.
+The checked-in profiles are the source of enclosure geometry, category presentation and initial seating inventory. Start with the small [Riverbend Oval profile](../backend/app/venue_profiles/riverbend-demo.json). Its names, geometry, prices and capacities are fictional. The [Lahore profile](../backend/app/venue_profiles/gaddafi-lahore.json) carries forward the existing demo map, 17 stands and 16 gates.
 
-1. Define a stable venue identifier, display name, city/region, and venue-scoped enclosure identifiers. Use existing database relationships where possible.
-2. Decouple display geometry and category presentation from core booking rules. Move venue-specific geometry out of shared map components into an agreed configuration model; provide an accessible list view if no map is available.
-3. Ensure public fixture, seat-map and availability reads identify the correct venue. Keep reservation, payment, ticket issuance and redemption authoritative in the backend.
-4. Add a second fictional venue with intentionally overlapping stand and seat labels to expose cross-venue bugs.
-5. Validate both venue configurations, build the frontend, and run targeted backend and integration tests.
+| Field | Contract |
+| --- | --- |
+| `slug`, `name`, `city` | Use a unique lowercase hyphenated slug matching the JSON filename. The database venue ID remains the foreign key for events and gates. |
+| `categories` | Map category codes to display labels and six-digit hex colours. Every enclosure references a declared category. |
+| `enclosures` | Supply a venue-scoped code, name, category, physical capacity, demo price in PKR and optional gate number. One gate can serve multiple stands. |
+| `blocks` | Optional per enclosure. Each block has a unique uppercase alphanumeric code, zero-based tier and column, and ordered row labels mapped to positive seat counts. Block positions must be unique and row counts must sum to capacity. Omitting blocks preserves the capacity-based seat layout used in Lahore. |
+| `arc`, `strips`, `annotations` | Optional presentation geometry. Start and end angles are clockwise degrees from the top. A span crossing north may end above 360°. Stand and entrance arcs must be disjoint. Annotations can overlay the outer or gallery band. |
 
-Suggested foundation issue: **Refactor stadium rendering into reusable venue configuration with a second fictional venue**.
+From `backend/` with the development environment active, run `python -m pytest -q tests/test_venue_profiles.py` to validate the examples and cross-venue booking behaviour. The [Pydantic models](../backend/app/venues.py) define the contract and reject unknown fields.
+
+### Provision and try a venue
+
+1. Add the profile under `backend/app/venue_profiles/` and restart the API after deploying it. Apply `alembic upgrade head` before starting the new application version.
+2. For a local demo, run `python -m app.seed`. An existing seeded Lahore installation gains Riverbend's fixture on the next seed run. A fresh demo includes both venues. Select **Riverbend Oval, Demo City** under **Fixtures** and open its exhibition match.
+3. For another checked-in profile, an administrator can send `POST /api/admin/venue-profiles/{slug}`. It creates the venue, enclosures, physical seat layouts and gates in one transaction. A repeat request returns HTTP 409. Use **Admin → Matches → New match** to choose the venue and set quantities and prices for the match days.
+4. Check `GET /api/events/{id}/venue-map` for the event's map. An unprofiled venue returns JSON `null`. The purchase screen offers a list when geometry is missing or enclosure codes are ambiguous. It requests seats by day and inventory ID. The existing stand-code seat endpoint still works.
+
+Provisioning copies physical seating into the database. Editing a JSON file later can change presentation, but existing capacities, seat labels, bookings and event-day prices retain their stored values. Apply deliberate data migrations for changes to live inventory. Before rolling back this feature on an installation with custom blocks, preserve the layout data and stop sales for affected events. Older application versions can only interpret the capacity-based layout.
 
 ## Phase 2: propose individual stadiums
 
@@ -47,29 +58,6 @@ For each proposal, include:
 
 Use public material you have permission to reproduce. If capacities, labels or layout geometry cannot be verified, use fictional demo values and mark them as such. Do not collect nonpublic operational information, restricted plans, real identities, payment details, access credentials or staff schedules. Do not imply a venue is integrated with its live ticketing system.
 
-### Proposed data contract (illustrative)
-
-The exact schema, file paths and data sources are to be agreed in Phase 1; this example is not a format supported by the current application.
-
-```json
-{
-  "slug": "demo-venue-b",
-  "name": "Fictional Cricket Venue B",
-  "city": "Demo City",
-  "dataStatus": "illustrative",
-  "enclosures": [
-    {
-      "code": "general-a",
-      "name": "General A",
-      "category": "general",
-      "demoCapacity": 40
-    }
-  ]
-}
-```
-
-Use synthetic data instead of guessing actual venue capacities. The backend remains authoritative for event-specific price, seat inventory and admission eligibility.
-
 ## Phase 3: test each contribution
 
 A stadium profile is ready for maintainers to review when:
@@ -83,7 +71,7 @@ A stadium profile is ready for maintainers to review when:
 - Mobile and keyboard navigation are checked.
 - The PR explains the source/permissions for assets, demo assumptions, and validation actually run.
 
-Do not claim acceptance in a real stadium, multi-venue production readiness, or actual adoption from a passing demo test. If the shared framework is not yet merged, contribute research or a proposal instead of duplicating it in a stadium-specific fork.
+Do not claim acceptance in a real stadium, multi-venue production readiness, or actual adoption from a passing demo test. Reuse the shared schema and renderer for new profiles.
 
 ## Shared contributions beyond venue profiles
 

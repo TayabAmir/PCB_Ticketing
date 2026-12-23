@@ -21,21 +21,27 @@ const ORDER: Record<MatchStatus, number> = { ongoing: 0, upcoming: 1, completed:
 
 export default function Fixtures({ events }: { events: EventSummary[] }) {
   const [cat, setCat] = useState<"men" | "women">("men");
+  const [venueId, setVenueId] = useState("");
+  const venues = Array.from(new Map(events.map(e => [e.venue_id, [e.venue, e.city].filter(Boolean).join(", ")])).entries());
   const [status, setStatus] = useState<MatchStatus | "all">("all");
   const moments = useMemo(() => events.flatMap((e) => [e.sale_opens_at, e.sale_closes_at]), [events]);
   const openings = useMemo(() => events.map((e) => e.sale_opens_at), [events]);
   const now = useNow(moments, openings);
   const rows = useMemo(() => events
+    .filter(e => !venueId || e.venue_id === venueId)
     .map((e) => ({ e, st: matchStatus(e.days, new Date(now)) }))
     .filter((r) => (r.e.category ?? "men") === cat && (status === "all" || r.st === status))
-    .sort((a, b) => ORDER[a.st] - ORDER[b.st] || (a.e.days[0]?.starts_at ?? "").localeCompare(b.e.days[0]?.starts_at ?? "")), [events, cat, status, now]);
-  const count = (c: string) => events.filter((e) => (e.category ?? "men") === c).length;
+    .sort((a, b) => ORDER[a.st] - ORDER[b.st] || (a.e.days[0]?.starts_at ?? "").localeCompare(b.e.days[0]?.starts_at ?? "")), [events, cat, status, now, venueId]);
+  const count = (c: string) => events.filter((e) => (!venueId || e.venue_id === venueId) && (e.category ?? "men") === c).length;
 
   return (
     <section className="section" id="fixtures">
       <div className="container">
         <h2>Fixtures</h2>
         <div className="filters">
+          {venues.length > 1 && <label>Venue <select className="input" value={venueId} onChange={e => setVenueId(e.target.value)}>
+            <option value="">All venues</option>{venues.map(([id, name]) => <option key={id} value={id}>{name}</option>)}
+          </select></label>}
           <div className="tabs" role="tablist" aria-label="Category" style={{ margin: 0 }}>
             {(["men", "women"] as const).map((c) => <button key={c} role="tab" aria-selected={cat === c} className={`tab${cat === c ? " on" : ""}`} onClick={() => setCat(c)}>{c === "men" ? "Men" : "Women"} ({count(c)})</button>)}
           </div>

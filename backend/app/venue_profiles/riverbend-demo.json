@@ -1,0 +1,19 @@
+{
+  "slug": "riverbend-demo",
+  "name": "Riverbend Oval",
+  "city": "Demo City",
+  "categories": {
+    "club": {
+      "label": "Club Terrace",
+      "color": "#385a8c"
+    },
+    "family": {
+      "label": "Family",
+      "color": "#28724a"
+    }
+  },
+  "enclosures": [
+    {"code": "main-pavilion", "name": "Main Pavilion", "category": "club", "gate": 1, "capacity": 12, "price_pkr": 750, "arc": {"a0": 10, "a1": 155}, "blocks": [{"code": "A1", "tier": 0, "col": 0, "rows": {"A": 4, "B": 4}}, {"code": "R2", "tier": 1, "col": 0, "rows": {"C": 4}}]},
+    {"code": "river-end", "name": "River End", "category": "family", "gate": 2, "capacity": 24, "price_pkr": 350, "arc": {"a0": 190, "a1": 335}}
+  ]
+}
