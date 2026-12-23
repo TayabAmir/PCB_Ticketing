@@ -160,13 +160,13 @@ Local development uses PostgreSQL reads by default and does not require MongoDB 
 | Testing and CI | pytest, HTTPX, GitHub Actions, TypeScript type checking |
 | Infrastructure | Docker, Docker Compose, Caddy, Microsoft Azure VM |
 
-The backend Docker image and CI use Python 3.12. The web image and CI use Node.js 22; the private services use Node.js 24 in their Docker image.
+The Docker images and CI use Python 3.12 for the backend, Node.js 22 for the web app, and Node.js 24 for the private services.
 
 ## Repository Structure
 
 ```text
 PCB_Ticketing/
-├── .github/workflows/ci.yml  # Backend tests, migration checks, web checks
+├── .github/workflows/ci.yml  # Tests, migrations, builds and dependency audits
 ├── backend/
 │   ├── app/
 │   │   ├── payments/          # Payment providers, webhooks and refunds
@@ -443,7 +443,18 @@ The Azure integration checks separately exercise the private read services and S
 
 ### Continuous Integration
 
-[GitHub Actions](.github/workflows/ci.yml) runs the PostgreSQL backend test suite and migration consistency checks, plus frontend type checking and a production build, on pull requests and pushes to `main`.
+[GitHub Actions](.github/workflows/ci.yml) runs the following jobs on pull requests and pushes to `main`. Open a failed job to see the command and its output.
+
+| Check | What it validates |
+| --- | --- |
+| `backend` | Runs pytest against PostgreSQL 16, rebuilds the test schema with `alembic upgrade head`, then checks for model drift with `alembic check`. |
+| `web` | Type-checks the frontend and builds the production Next.js app. |
+| Build Tickets and Orders | Compiles the shared TypeScript project and checks both deployed entry points, `build/tickets.js` and `build/orders.js`. |
+| Docker build | Builds one image per Dockerfile. Reproduce a failure from the repository root with `docker build backend`, `docker build web`, or `docker build services`. Tickets and Orders use the same image. |
+| Dependency audit (backend) | Run `pip-audit --strict -r backend/requirements.txt` from the repository root. Any reported vulnerability fails the check. |
+| Dependency audit (web, services) | Run `npm audit --audit-level=high` in the affected directory to scan its lockfile. High and critical findings fail the check. |
+
+The install jobs cache pip or npm downloads using the corresponding requirements file or lockfile. If `alembic check` reports drift after a successful upgrade, compare the tables and indexes it lists with the migrations and SQLAlchemy metadata. Audit logs list affected packages and advisories. If a scan fails before it produces a report, check the registry or dependency-resolution error in that job's log.
 
 ## Deployment
 
