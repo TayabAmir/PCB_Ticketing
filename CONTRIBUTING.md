@@ -1,10 +1,16 @@
 # Contributing to PCB Digital Ticketing
 
-Thank you for your interest in PCB Digital Ticketing. This is an independent, self-initiated project intended to improve the cricket ticketing experience in Pakistan and grow through open-source community contributions. Gaddafi Stadium is the initial reference venue; the long-term aim is a reusable ticketing platform and a refined prototype that can be presented to PCB for potential adoption. The project is not commissioned or endorsed by PCB.
+Thank you for your interest in PCB Digital Ticketing. This is an independent, self-initiated project intended to improve the cricket ticketing experience in Pakistan and grow through open-source community contributions. Gaddafi Stadium in Lahore is the initial reference venue, not the only intended venue. The long-term aim is a reusable, nationwide cricket-ticketing platform that can be adapted to stadiums in Karachi, Rawalpindi/Islamabad, Multan, Faisalabad, Peshawar, and other cities, then presented to PCB for potential adoption. The project is not commissioned or endorsed by PCB.
 
 Contributions are welcome in backend correctness, accessibility, testing, documentation, operational reliability, privacy, configurable venue layouts, and reusable ticketing features. Contributions should improve the project for the wider event-ticketing community as well as its initial use case. The platform uses fictional demo data and simulated payments. Do not use real customer or identity information in contributions.
 
 Before contributing code or assets, check the repository's published license (when adopted) and ensure you have the right to contribute the material. If licensing is not yet finalized, discuss the applicable terms with the maintainers before submitting.
+
+## Contribute from any city
+
+You do not need to live in Lahore or visit a stadium. Contributors can work on a city-specific venue proposal or on the shared multi-venue framework, accessibility, translations, validation, tests, or documentation.
+
+For stadium-specific work, follow the [venue contribution guide](docs/venue-contribution-guide.md) and use the Venue proposal issue template. Agree on the configuration contract before implementing several venue profiles in parallel. Use lawful public sources and clearly label illustrative data. Never assume a venue is officially supported until its configuration and end-to-end tests are reviewed.
 
 ## Before you start
 
@@ -36,7 +42,7 @@ If you do not have write access, fork the repository and clone your fork instead
 - Keep the frontend typed and accessible. Check both desktop and mobile layouts when changing the fan portal or gate scanner.
 - For payment changes, use the provider interface and the mock provider in tests. Never include actual card details, CNICs, keys, or production credentials.
 - Prefer small, focused changes. Document new configuration, compatibility changes, and operational limitations.
-- Avoid hard-coding PCB-specific assumptions into reusable core components. New organization-specific behavior should be configurable where practical. Do not imply official endorsement or access to live systems.
+- Avoid hard-coding Gaddafi Stadium, Lahore, or PCB-specific assumptions into reusable components. Scope event inventories, seat IDs, gate assignments, permissions and reports to the correct venue and event. Use venue configuration rather than forking core booking logic, and do not imply official endorsement or access to live systems.
 
 ## Validation
 

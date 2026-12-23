@@ -1,6 +1,6 @@
 # Code of Conduct
 
-We want PCB Digital Ticketing to be a respectful, welcoming independent community project for contributors of all experience levels. We aim to improve the digital ticketing experience in Pakistan through constructive collaboration and to develop reusable tools for event organizers. Contributors do not speak for PCB or any prospective partner.
+We want PCB Digital Ticketing to be a respectful, welcoming independent community project for contributors of all experience levels. We aim to improve the digital cricket ticketing experience throughout Pakistan through constructive collaboration, welcoming contributors from all cities, regions, backgrounds, and experience levels. Contributors do not speak for PCB or any prospective partner.
 
 ## Expected conduct
 

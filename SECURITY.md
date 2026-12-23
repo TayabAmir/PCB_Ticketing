@@ -2,7 +2,7 @@
 
 PCB Digital Ticketing is an independent, community-oriented pre-pilot prototype intended to improve digital ticketing and admission. It is not an official PCB service or an authorized PCB security testing target. Its hosted demo and simulated payment flows are not intended for real customers or live stadium operations.
 
-Community security review is encouraged to improve the project before any presentation or proposed pilot with an event organizer.
+Community security review is encouraged to improve the project before any presentation or proposed pilot with an event organizer. Nationwide venue development must preserve venue-specific data isolation, operator authorization, and safe admission validation.
 
 ## Supported versions
 

@@ -1,6 +1,6 @@
 # Changelog
 
-This file tracks notable changes to PCB Digital Ticketing, an independent, community-oriented pre-pilot initiative to improve cricket ticketing in Pakistan. Gaddafi Stadium is the initial reference venue, and the long-term goal is to refine the project with community feedback and present it to PCB for possible adoption. No official affiliation, commission, or adoption is claimed.
+This file tracks notable changes to PCB Digital Ticketing, an independent, community-oriented pre-pilot initiative to improve cricket ticketing in Pakistan. Gaddafi Stadium is the initial reference venue for a proposed nationwide platform. The long-term goal is to add community-maintained stadium configurations, refine the project, and present it to PCB for possible adoption. No official affiliation, commission, or adoption is claimed.
 
 ## Unreleased
 
