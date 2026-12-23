@@ -1,0 +1,76 @@
+{
+  "slug": "gaddafi-lahore",
+  "name": "Gaddafi Stadium",
+  "city": "Lahore",
+  "categories": {
+    "vvip": {
+      "label": "VVIP",
+      "color": "#F2D23C"
+    },
+    "vip": {
+      "label": "VIP",
+      "color": "#2F6FB8"
+    },
+    "premium": {
+      "label": "Premium",
+      "color": "#2E8B3E"
+    },
+    "first": {
+      "label": "First Class",
+      "color": "#D63A32"
+    },
+    "general": {
+      "label": "General",
+      "color": "#E8923A"
+    },
+    "pavilion": {
+      "label": "Main Pavilion",
+      "color": "#BDBDBD"
+    }
+  },
+  "enclosures": [
+    {"code": "main-pavilion", "name": "Main Pavilion", "category": "pavilion", "gate": null, "capacity": 400, "price_pkr": 25000, "arc": {"a0": 174, "a1": 186}},
+    {"code": "majid-khan", "name": "Majid Khan", "category": "vvip", "gate": 1, "capacity": 300, "price_pkr": 20000, "arc": {"a0": 186, "a1": 200}},
+    {"code": "waqar-younis", "name": "Waqar Younis", "category": "vvip", "gate": 8, "capacity": 300, "price_pkr": 20000, "arc": {"a0": 343, "a1": 360, "thin": true}},
+    {"code": "wasim-akram", "name": "Wasim Akram", "category": "vvip", "gate": 9, "capacity": 300, "price_pkr": 20000, "arc": {"a0": 0, "a1": 17, "thin": true}},
+    {"code": "zaheer-abbas", "name": "Zaheer Abbas", "category": "vvip", "gate": 16, "capacity": 300, "price_pkr": 20000, "arc": {"a0": 160, "a1": 174}},
+    {"code": "fazal-mahmood", "name": "Fazal Mahmood", "category": "vip", "gate": 2, "capacity": 800, "price_pkr": 12000, "arc": {"a0": 210, "a1": 230}},
+    {"code": "imran-khan", "name": "Imran Khan", "category": "vip", "gate": 15, "capacity": 800, "price_pkr": 12000, "arc": {"a0": 130, "a1": 150}},
+    {"code": "rajas", "name": "Raja's", "category": "premium", "gate": 7, "capacity": 1500, "price_pkr": 8000, "arc": {"a0": 314, "a1": 331}},
+    {"code": "saeed-anwar", "name": "Saeed Anwar", "category": "premium", "gate": 10, "capacity": 1500, "price_pkr": 8000, "arc": {"a0": 29, "a1": 46}},
+    {"code": "abdul-qadir", "name": "Abdul Qadir", "category": "first", "gate": 6, "capacity": 1500, "price_pkr": 5000, "arc": {"a0": 298, "a1": 314}},
+    {"code": "sarfaraz-nawaz", "name": "Sarfaraz Nawaz", "category": "first", "gate": 11, "capacity": 1500, "price_pkr": 5000, "arc": {"a0": 46, "a1": 62}},
+    {"code": "ah-kardar", "name": "A.H. Kardar", "category": "first", "gate": 3, "capacity": 1500, "price_pkr": 5000, "arc": {"a0": 230, "a1": 248}},
+    {"code": "javed-miandad", "name": "Javed Miandad", "category": "first", "gate": 14, "capacity": 1500, "price_pkr": 5000, "arc": {"a0": 112, "a1": 130}},
+    {"code": "hanif-muhammad", "name": "Hanif Muhammad", "category": "general", "gate": 5, "capacity": 3000, "price_pkr": 1500, "arc": {"a0": 273, "a1": 288}},
+    {"code": "imtiaz-ahmed", "name": "Imtiaz Ahmed", "category": "general", "gate": 4, "capacity": 3000, "price_pkr": 1500, "arc": {"a0": 258, "a1": 273}},
+    {"code": "saeed-ahmed", "name": "Saeed Ahmed", "category": "general", "gate": 12, "capacity": 3000, "price_pkr": 1500, "arc": {"a0": 72, "a1": 87}},
+    {"code": "inzimam", "name": "Inzimam", "category": "general", "gate": 13, "capacity": 3000, "price_pkr": 1500, "arc": {"a0": 87, "a1": 102}}
+  ],
+  "strips": [
+    {"name": "Wasim Akram", "a0": 17, "a1": 23, "gate": 9},
+    {"name": "Saeed Anwar", "a0": 23, "a1": 29, "gate": 10},
+    {"name": "Sarfaraz Nawaz", "a0": 62, "a1": 67, "gate": 11},
+    {"name": "Saeed Ahmed", "a0": 67, "a1": 72, "gate": 12},
+    {"name": "Inzimam", "a0": 102, "a1": 107, "gate": 13},
+    {"name": "Javed Miandad", "a0": 107, "a1": 112, "gate": 14},
+    {"name": "Imran Khan", "a0": 150, "a1": 155, "gate": 15},
+    {"name": "Zaheer Abbas", "a0": 155, "a1": 160, "gate": 16},
+    {"name": "Majid Khan", "a0": 200, "a1": 205, "gate": 1},
+    {"name": "Fazal Mahmood", "a0": 205, "a1": 210, "gate": 2},
+    {"name": "A.H. Kardar", "a0": 248, "a1": 253, "gate": 3},
+    {"name": "Imtiaz Ahmed", "a0": 253, "a1": 258, "gate": 4},
+    {"name": "Hanif Muhammad", "a0": 288, "a1": 293, "gate": 5},
+    {"name": "Abdul Qadir", "a0": 293, "a1": 298, "gate": 6},
+    {"name": "Raja's", "a0": 331, "a1": 337, "gate": 7},
+    {"name": "Waqar Younis", "a0": 337, "a1": 343, "gate": 8}
+  ],
+  "annotations": [
+    {"name": "Gallery 2", "a0": 343, "a1": 355, "band": "gallery"},
+    {"name": "Gallery 1", "a0": 5, "a1": 17, "band": "gallery"},
+    {"name": "VVIP", "a0": 355, "a1": 365, "band": "gallery"},
+    {"name": "Entrance A", "a0": 343, "a1": 354, "band": "outer"},
+    {"name": "Far End Pavilion", "a0": 354, "a1": 366, "band": "outer"},
+    {"name": "Entrance B", "a0": 6, "a1": 17, "band": "outer"}
+  ]
+}

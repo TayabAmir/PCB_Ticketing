@@ -50,7 +50,7 @@ def _bulk(db, model, rows):
             db.execute(insert(model), rows[i:i + 2000])
 
 
-def populate(db):
+def populate(db, venue_id):
     rnd = random.Random(7)
     now = datetime.now(timezone.utc)
     from .seed import seed_password
@@ -67,7 +67,7 @@ def populate(db):
     _bulk(db, User, custs)
 
     # ---- gate staff for the match under way ----
-    gates = {g.number: g for g in db.scalars(select(Gate))}
+    gates = {g.number: g for g in db.scalars(select(Gate).where(Gate.venue_id == venue_id))}
     ops = {}
     for n, g in gates.items():
         u = User(email=f"operator{n}@example.com", password_hash=pwd, role=Role.gate_operator, full_name=f"Gate {n} Operator")
@@ -75,8 +75,8 @@ def populate(db):
         ops[n] = u
     db.flush()
 
-    enc_gate = {e.id: e.gate_number or 1 for e in db.scalars(select(Enclosure))}
-    events = list(db.scalars(select(Event)))
+    enc_gate = {e.id: e.gate_number or 1 for e in db.scalars(select(Enclosure).where(Enclosure.venue_id == venue_id))}
+    events = list(db.scalars(select(Event).where(Event.venue_id == venue_id)))
     bk, items, claims, txs, tix, reds, scans, holds = [], [], [], [], [], [], [], []
     inv_sold, first_by_event, cnic_n = {}, {}, 0
 
@@ -101,7 +101,7 @@ def populate(db):
                 enc = db.get(Enclosure, inv.enclosure_id)
                 cat = enc.category
                 left = min(inv.capacity, int(inv.capacity * BASE_FILL[cat] * factor * rnd.uniform(.8, 1.2)))
-                free_seats = iter(seating.fill_order(enc.capacity, rnd))  # front rows and middle blocks sell first
+                free_seats = iter(seating.fill_order(enc.capacity, rnd, seating.configured_blocks(enc)))  # front rows and middle blocks sell first
                 inv_sold[inv.id] = left
                 while left > 0:
                     qty = 1 if ev.requires_cnic else min(left, rnd.choice([1, 2, 2, 3, 4]))

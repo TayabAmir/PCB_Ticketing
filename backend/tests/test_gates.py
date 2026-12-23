@@ -8,7 +8,7 @@ from .test_tickets import paid
 
 
 def setup_gate(client, admin_headers, match, day=None):
-    venue = client.post("/api/admin/venues", json={"name": "V2"}, headers=admin_headers).json()["id"]
+    venue = match["venue"]
     gate = client.post("/api/admin/gates", json={"venue_id": venue, "name": "Gate 1"}, headers=admin_headers).json()["id"]
     op = client.post("/api/admin/operators", json={"email": "op@example.com", "password": "password123"},
                      headers=admin_headers).json()["id"]

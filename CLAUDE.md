@@ -1,6 +1,6 @@
 # PCB Digital Ticketing
 
-Ticketing system for Gaddafi Stadium (Lahore): fans buy tickets, get signed QR tickets, gate staff scan them on a phone, PCB staff run an admin dashboard. It is a **speculative prototype built to pitch to PCB** (no PCB contact yet). Call it "a prototype made for PCB"; never say PCB approved or uses it. Original PRD: `doc.md` (second half is a duplicated copy; ignore it).
+Multi-venue ticketing system with a Gaddafi Stadium reference profile and a fictional Riverbend fixture. Fans buy tickets, get signed QR tickets, gate staff scan them on a phone, PCB staff run an admin dashboard. It is a **speculative prototype built to pitch to PCB** (no PCB contact yet). Call it "a prototype made for PCB"; never say PCB approved or uses it. Original PRD: `doc.md` (second half is a duplicated copy; ignore it).
 
 ## Current strategy
 - **Send PCB a recorded video first** (3-5 min). Script and shot list: `docs/video-script.md`. Plan: `docs/demo-plan.md`. Pitch/crowd plan: `docs/sale-day-crowd-plan.md`.
@@ -37,7 +37,7 @@ Full suite takes about 6 minutes (99 passing at last full run, including `tests/
 - **DEMO_MODE**: allows the mock payment provider in "production", shows a demo banner, enables `/admin/demo/reset`, `/admin/demo/sale-in-a-minute`, `/admin/demo/crowd-entering`, and keeps seeded operator gates "online" in `live()`.
 - **Payments**: `create_checkout(booking_id, amount, method=None)`; methods from `PAYMENT_METHODS` setting (card, jazzcash, easypaisa, raast); card details are never sent or stored. Mock checkout at `/mock-checkout/[ref]?m=<method>`.
 - **Correctness rules**: atomic inventory reservation (no overselling), reservation expiry sweeper, idempotent payments/webhooks, atomic single-use ticket redemption, signed QR tokens.
-- **Assigned seating** (`app/seating.py`): each stand is split into blocks of about 300 seats (front tier A, back tier B), rows lettered (no I/O). Layout is computed from the stand's capacity, not stored. Seat id `A2-F-12`. `seat_holds` table with unique (inventory_id, seat) stops double booking; holds are deleted on expiry/cancel/refund; `Ticket.seat` is set on confirm. Bookings without seats get seats picked automatically. Web: `StadiumMap` zooms/rotates into a stand and shows blocks, `SeatPicker` shows one block (drag/scroll to pan, +/- zoom). API: `GET /event-days/{day}/stands/{code}/seats`.
+- **Assigned seating** (`app/seating.py`): each stand is split into blocks of about 300 seats (front tier A, back tier B), rows lettered (no I/O). This is the default layout. Venue profiles can also supply explicit blocks and rows, stored on the enclosure. Seat id `A2-F-12`. `seat_holds` table with unique (inventory_id, seat) stops double booking; holds are deleted on expiry/cancel/refund; `Ticket.seat` is set on confirm. Bookings without seats get seats picked automatically. Web: `StadiumMap` zooms/rotates into a stand and shows blocks, `SeatPicker` shows one block (drag/scroll to pan, +/- zoom). API: `GET /event-days/{day}/stands/{code}/seats`.
 - **Admin match filter**: shared `useMatchFilter`/`MatchFilter` in `web/components/admin.tsx`, backend `event_id` filter via `_event_bookings` in `reports.py`.
 - **Bulk demo data** uses PostgreSQL COPY (`_bulk` in `demo_data.py`); refunds/pending/failed payments go through real service code.
 

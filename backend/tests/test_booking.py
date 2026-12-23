@@ -153,7 +153,9 @@ def test_demo_mode_reset_and_site_flag(client, admin_headers, monkeypatch):
     r = client.post("/api/admin/demo/reset", headers=admin_headers)
     assert r.status_code == 200
     evs = client.get("/api/events").json()
-    assert len(evs) == 8 and {e["category"] for e in evs} == {"men", "women"}
+    assert [e["venue"] for e in evs].count("Gaddafi Stadium") == 8
+    assert [e["venue"] for e in evs].count("Riverbend Oval") == 1
+    assert {e["category"] for e in evs} == {"men", "women"}
     assert any(e["sale_opens_at"] is None for e in evs)  # a match with no sale date yet
     assert client.post("/api/auth/login", json={"email": "fan@example.com", "password": "password123"}).status_code == 200
 

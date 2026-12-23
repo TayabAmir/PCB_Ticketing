@@ -5,7 +5,7 @@ import uuid
 from datetime import datetime, timezone
 from typing import Optional
 
-from sqlalchemy import (CheckConstraint, false, DateTime, Enum, ForeignKey, Integer,
+from sqlalchemy import (CheckConstraint, false, DateTime, Enum, ForeignKey, Integer, JSON,
                         String, UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -57,6 +57,7 @@ class Venue(Base):
     id: Mapped[str] = mapped_column(String, primary_key=True, default=uid)
     name: Mapped[str] = mapped_column(String)
     city: Mapped[str] = mapped_column(String, default="")
+    profile_slug: Mapped[Optional[str]] = mapped_column(String, unique=True, index=True)
     enclosures: Mapped[list[Enclosure]] = relationship(back_populates="venue")
 
 
@@ -69,6 +70,7 @@ class Enclosure(Base):
     code: Mapped[str] = mapped_column(String, default="", server_default="")  # stable slug, keys the map layout
     category: Mapped[str] = mapped_column(String, default="general", server_default="general")
     gate_number: Mapped[Optional[int]] = mapped_column(Integer)  # recommended entry gate
+    seat_blocks: Mapped[Optional[list]] = mapped_column(JSON(none_as_null=True))
     venue: Mapped[Venue] = relationship(back_populates="enclosures")
 
 

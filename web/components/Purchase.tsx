@@ -4,17 +4,15 @@ import { useRouter } from "@/lib/nav";
 import { api } from "@/lib/api";
 import { fmtDate, saleState } from "@/lib/format";
 import { pkr } from "@/lib/format";
-import type { Availability, Booking, EventDetail, SeatMap, SiteInfo } from "@/lib/types";
+import type { Availability, Booking, EventDetail, SeatMap, SiteInfo, VenueMap } from "@/lib/types";
 import { useNow } from "@/lib/useNow";
 import { useAuth } from "./AuthProvider";
-import StadiumMap, { BlockInfo, CAT_COLOR, CAT_LABEL } from "./StadiumMap";
+import StadiumMap, { BlockInfo } from "./StadiumMap";
 import SeatPicker from "./SeatPicker";
 
-// Seat outline colour per stand type (yellow and grey are too pale as outlines on white).
-const SEAT_EDGE: Record<string, string> = { vvip: "#a8870a", pavilion: "#7d7d7d", general: "#c46f1c", first: "#c0302a", vip: "#2a63a6", premium: "#2a7d38" };
 const seatName = (id: string) => { const [b, r, n] = id.split("-"); return { block: b, row: r, n, short: `${b} · ${r}${n}` }; };
 
-export default function Purchase({ event, site }: { event: EventDetail; site: SiteInfo }) {
+export default function Purchase({ event, site, map }: { event: EventDetail; site: SiteInfo; map: VenueMap | null }) {
   const router = useRouter();
   const { me, ready } = useAuth();
   const [dayId, setDayId] = useState(event.days[0]?.id ?? "");
@@ -30,16 +28,21 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
   const [err, setErr] = useState(""); const [tip, setTip] = useState(""); const [busy, setBusy] = useState<false | string>(false);
   const idemKey = useRef<string>("");
 
+  const activeInventory = useRef<string | null>(null);
   useEffect(() => {
     if (!dayId) return;
+    let active = true;
+    activeInventory.current = null; idemKey.current = ""; setAvail([]);
     setLoading(true); setSel(null); setView("map"); setBlock(null); setSeats([]); setSeatMap(null); setIdentity(false); setErr("");
-    api<Availability[]>(`/event-days/${dayId}/availability`).then(setAvail).catch((e) => setErr(e.message)).finally(() => setLoading(false));
+    api<Availability[]>(`/event-days/${dayId}/availability`).then(rows => { if (active) setAvail(rows); })
+      .catch(e => { if (active) setErr(e.message); }).finally(() => { if (active) setLoading(false); });
+    return () => { active = false; };
   }, [dayId]);
   useEffect(() => { if (me && !name) setName(me.full_name); }, [me, name]);
 
-  const loadSeats = useCallback(async (code: string, quiet = false) => {
-    const m = await api<SeatMap>(`/event-days/${dayId}/stands/${code}/seats`, { quiet });
-    setSeatMap((cur) => (cur && cur.stand_code !== code ? cur : m));
+  const loadSeats = useCallback(async (inventoryId: string, quiet = false) => {
+    const m = await api<SeatMap>(`/event-days/${dayId}/inventory/${inventoryId}/seats`, { quiet });
+    if (activeInventory.current === m.inventory_id) setSeatMap(m);
     return m;
   }, [dayId]);
   // Keep taken seats fresh while someone is choosing.
@@ -49,24 +52,25 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
     return () => clearInterval(t);
   }, [sel, view, loadSeats]);
 
-  const row = avail.find((a) => a.stand_code === sel) ?? null;
+  const row = avail.find((a) => a.inventory_id === sel) ?? null;
   const max = event.requires_cnic ? 1 : Math.min(site.max_tickets_per_booking, row?.available ?? 0);
   const legend = useMemo(() => {
     const m = new Map<string, number>();
     avail.forEach((a) => { const cur = m.get(a.stand_category); if (cur === undefined || a.price_pkr < cur) m.set(a.stand_category, a.price_pkr); });
-    return ["pavilion", "vvip", "vip", "premium", "first", "general"].filter((k) => m.has(k)).map((k) => ({ k, price: m.get(k)! }));
+    return Array.from(m, ([k, price]) => ({ k, price }));
   }, [avail]);
-  const blocks: BlockInfo[] = useMemo(() => (seatMap && seatMap.stand_code === sel ? seatMap.blocks.map((b) => {
+  const blocks: BlockInfo[] = useMemo(() => (seatMap && seatMap.inventory_id === sel ? seatMap.blocks.map((b) => {
     const total = b.rows.reduce((n, r) => n + r.seats, 0);
     return { code: b.code, tier: b.tier, col: b.col, total, free: total - b.taken.length, picked: seats.filter((s) => s.startsWith(`${b.code}-`)).length };
   }) : []), [seatMap, sel, seats]);
   const curBlock = seatMap?.blocks.find((b) => b.code === block) ?? null;
 
-  async function pick(code: string) {
+  async function pick(inventoryId: string) {
     setErr(""); setTip(""); setIdentity(false);
-    if (code !== sel) { setSeats([]); idemKey.current = ""; setSeatMap(null); }
-    setSel(code); setBlock(null); setView("stand");
-    try { await loadSeats(code); } catch (e) { setErr((e as Error).message); }
+    activeInventory.current = inventoryId;
+    if (inventoryId !== sel) { setSeats([]); idemKey.current = ""; setSeatMap(null); }
+    setSel(inventoryId); setBlock(null); setView("stand");
+    try { await loadSeats(inventoryId); } catch (e) { setErr((e as Error).message); }
   }
   // Block -> seats: the seat view grows out of the block that was clicked while the map zooms past it and fades
   // (FLIP with Web Animations, transform + opacity only, so it stays on the GPU). Back plays it in reverse.
@@ -123,7 +127,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
 
   async function proceed() {
     setErr("");
-    if (!row || seats.length === 0) { setErr("Pick your seats on the map first."); return; }
+    if (!row || seats.length === 0) { setErr("Pick your seats first."); return; }
     if (ready && !me) { setBusy("Taking you to sign in…"); router.push(`/login?next=${encodeURIComponent(`/matches/${event.id}`)}`); return; }
     if (event.requires_cnic && !identity) { setIdentity(true); return; }
     if (event.requires_cnic && (!name.trim() || !cnic.trim())) { setErr("Enter your full name and CNIC."); return; }
@@ -155,7 +159,13 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
   const notOpen = sale.state !== "open";
   const total = row ? row.price_pkr * seats.length : 0;
   const focus = view === "map" ? null : sel;
-  const standRow = avail.find((a) => a.stand_code === focus);
+  const standRow = row;
+  const mapped = map && map.segments.length > 0 && new Set(avail.map(a => a.stand_code)).size === avail.length
+    && avail.every(a => map.segments.some(s => s.kind === "stand" && s.code === a.stand_code));
+  const color = (cat: string) => map?.categories[cat]?.color ?? "#28724a";
+  const categoryLabel = (cat: string) => map?.categories[cat]?.label ?? avail.find(a => a.stand_category === cat)?.category ?? cat;
+  const standList = avail.map(a => <button type="button" className="btn btn-outline btn-sm" key={a.inventory_id}
+    disabled={a.available === 0} onClick={() => pick(a.inventory_id)}>{a.stand_name} · {a.available} left</button>);
 
   return (
     <div className="container buy">
@@ -170,7 +180,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
         <section className={`buy-map card${loading ? " stale" : ""}`} aria-label="Stadium map" aria-busy={loading || undefined}>
           <div className="buy-map-head">
             {view === "map" ? (
-              <div><h2>Choose your stand</h2><p className="small muted">{event.days.length === 1 && day ? `${fmtDate(day.starts_at)} · ` : ""}Click a coloured stand to see its blocks and seats.</p></div>
+              <div><h2>Choose your stand</h2><p className="small muted">{event.days.length === 1 && day ? `${fmtDate(day.starts_at)} · ` : ""}Select a stand to see its blocks and seats.</p></div>
             ) : (
               <div>
                 <nav className="crumbs" aria-label="Map level">
@@ -178,7 +188,7 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
                   {view === "block" ? <><button type="button" onClick={() => back("stand")}>{standRow?.stand_name}</button><span>›</span><b>Block {block}</b></> : <b>{standRow?.stand_name}</b>}
                 </nav>
                 <h2>{view === "stand" ? "Choose a block" : "Pick your seats"}</h2>
-                <p className="small muted">{view === "stand" ? "Each block shows how many seats are left. Front blocks (A) are nearest the pitch." : "Click a seat to select it, click again to remove it. Drag or scroll to move around the block."}</p>
+                <p className="small muted">{view === "stand" ? "Each block shows how many seats are left." : "Click a seat to select it, click again to remove it. Drag or scroll to move around the block."}</p>
               </div>)}
             {view !== "map" && <button type="button" className="btn btn-outline btn-sm" onClick={() => back(view === "block" ? "stand" : "map")}>
               <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg>Back</button>}
@@ -186,23 +196,29 @@ export default function Purchase({ event, site }: { event: EventDetail; site: Si
 
           <div ref={stageRef} className={`map-stage${view === "block" ? " block-view" : ""}`}>
             <div ref={mapRef} className="smap-wrap" aria-hidden={view === "block" || undefined}>
-              <StadiumMap venue={event.venue} stands={avail} selected={sel} onSelect={pick} focus={focus} blocks={blocks} onBlock={openBlock} spin={view === "stand"} />
+              {mapped ? <StadiumMap venue={event.venue} city={event.city} map={map} stands={avail}
+                selected={row?.stand_code ?? null} onSelect={code => { const stand = avail.find(a => a.stand_code === code); if (stand) pick(stand.inventory_id); }}
+                focus={focus ? row?.stand_code : null} blocks={blocks} onBlock={openBlock} spin={view === "stand"} />
+                : view === "map" ? <div className="venue-choices">{standList}</div>
+                : <div className="venue-choices">{blocks.map(b => <button type="button" className="btn btn-outline btn-sm" key={b.code}
+                    disabled={b.free <= 0} onClick={() => openBlock(b.code)}>Block {b.code} · {b.free} left</button>)}</div>}
             </div>
             {view === "block" && curBlock && row && (
-              <div ref={seatRef} className="seat-layer"><SeatPicker block={curBlock} selected={seats} onToggle={toggle} color={SEAT_EDGE[row.stand_category] ?? "#1e7a3c"} /></div>)}
+              <div ref={seatRef} className="seat-layer"><SeatPicker block={curBlock} selected={seats} onToggle={toggle} color={color(row.stand_category)} /></div>)}
           </div>
 
+          {mapped && view === "map" && <details><summary>Choose a stand from a list</summary><div className="venue-choices">{standList}</div></details>}
           {view !== "block" && <div className="legend">
-            {legend.map(({ k, price }) => <span key={k}><i style={{ background: CAT_COLOR[k] }} />{CAT_LABEL[k]} · from {pkr(price)}</span>)}
-            {view === "map" && <>
+            {legend.map(({ k, price }) => <span key={k}><i style={{ background: color(k) }} />{categoryLabel(k)} · from {pkr(price)}</span>)}
+            {mapped && view === "map" && <>
               <span><i style={{ background: "#6b6b6b", borderRadius: "50%" }} />Gate</span>
-              <span><i style={{ background: "#f4f4f2", border: "1px solid #9aa39d" }} />Entrance strip</span></>}
+              {map.segments.some(s => s.kind === "strip") && <span><i style={{ background: "#f4f4f2", border: "1px solid #9aa39d" }} />Entrance strip</span>}</>}
           </div>}
         </section>
 
         <aside className={`buy-panel card${seats.length ? "" : " empty"}${identity ? " id" : ""}`} aria-live="polite" aria-label="Your order">
           {row ? <>
-            <div className="bp-cat"><i style={{ background: CAT_COLOR[row.stand_category] }} />{CAT_LABEL[row.stand_category]}</div>
+            <div className="bp-cat"><i style={{ background: color(row.stand_category) }} />{categoryLabel(row.stand_category)}</div>
             <h2 className="bp-title">{row.stand_name} Stand</h2>
             <div className="bp-facts">
               {row.gate_number && <span>Gate {row.gate_number}</span>}

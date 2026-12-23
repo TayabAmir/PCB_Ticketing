@@ -70,6 +70,8 @@ def assign(b: AssignIn, db: Session = Depends(get_db), a: User = Depends(admin))
     u, g, d = db.get(User, b.user_id), db.get(Gate, b.gate_id), db.get(EventDay, b.event_day_id)
     if not (u and u.role == Role.gate_operator and g and d):
         raise HTTPException(404, "Operator, gate or match day not found")
+    if g.venue_id != db.get(Event, d.event_id).venue_id:
+        raise HTTPException(422, "Gate belongs to another venue")
     db.merge(GateAssignment(user_id=b.user_id, gate_id=b.gate_id, event_day_id=b.event_day_id))
     services.audit(db, a.id, "gate.assign", f"{b.user_id}->{b.gate_id}/{b.event_day_id}")
     db.commit()
@@ -111,7 +113,9 @@ def unassign(user_id: str, db: Session = Depends(get_db), a: User = Depends(admi
 
 # ---------- scanning ----------
 def _assignment(db: Session, user: User) -> GateAssignment:
-    a = db.get(GateAssignment, user.id)
+    a = db.scalar(select(GateAssignment).join(Gate).join(EventDay, EventDay.id == GateAssignment.event_day_id)
+                  .join(Event, Event.id == EventDay.event_id).where(
+                      GateAssignment.user_id == user.id, Gate.venue_id == Event.venue_id))
     if not a:
         raise HTTPException(409, "No gate assigned to this operator")
     return a
@@ -284,13 +288,14 @@ def live(event_day_id: str, db: Session = Depends(get_db), a: User = Depends(adm
     if not day:
         raise HTTPException(404, "Match day not found")
     ev = db.get(Event, day.event_id)
-    day_gate_ids = set(db.scalars(select(GateAssignment.gate_id).where(GateAssignment.event_day_id == event_day_id)))
+    day_gate_ids = set(db.scalars(select(GateAssignment.gate_id).join(Gate).where(
+        GateAssignment.event_day_id == event_day_id, Gate.venue_id == ev.venue_id)))
     if settings.demo_mode:  # sample gate staff stay "online" so the demo dashboard looks alive
         demo_gates = select(GateAssignment.gate_id).join(User, User.id == GateAssignment.user_id).where(
             GateAssignment.event_day_id == event_day_id, User.email.like("operator%@example.com"))
         db.execute(update(Gate).where(Gate.id.in_(demo_gates)).values(last_seen_at=t))
         db.commit()
-    gates = db.scalars(select(Gate).where((Gate.venue_id == ev.venue_id) | Gate.id.in_(day_gate_ids))
+    gates = db.scalars(select(Gate).where(Gate.venue_id == ev.venue_id)
                        .order_by(Gate.number, Gate.name)).all()
     def online(g):
         ls = g.last_seen_at

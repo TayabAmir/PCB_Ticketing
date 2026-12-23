@@ -60,7 +60,7 @@ export default function Header() {
         <Link href="/" className="brand" aria-label="Pakistan Cricket tickets, home">
           {/* eslint-disable-next-line @next/next/no-img-element */}
           <img className="logo" src="/pcb-logo.svg" alt="" width={40} height={40} />
-          <span className="brand-txt"><b>Pakistan Cricket</b><small>Gaddafi Stadium tickets</small></span>
+          <span className="brand-txt"><b>Pakistan Cricket</b><small>Match tickets</small></span>
         </Link>
         <nav className="nav" aria-label="Main">
           {links.map(([href, label, on]) => <Link key={href} href={href} className={`nav-link${on ? " on" : ""}`} aria-current={on ? "page" : undefined}>{label}</Link>)}

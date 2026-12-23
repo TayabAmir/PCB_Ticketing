@@ -1,34 +1,11 @@
 "use client";
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
-import type { Availability } from "@/lib/types";
+import type { Availability, MapStand as Stand, MapStrip as Strip, VenueMap } from "@/lib/types";
 
-export const CAT_COLOR: Record<string, string> = { vvip: "#F2D23C", vip: "#2F6FB8", premium: "#2E8B3E", first: "#D63A32", general: "#E8923A", pavilion: "#BDBDBD" };
-export const CAT_LABEL: Record<string, string> = { vvip: "VVIP", vip: "VIP", premium: "Premium", first: "First Class", general: "General", pavilion: "Main Pavilion" };
-
-type Stand = { kind: "stand"; code: string; name: string; cat: string; a0: number; a1: number; gate: number | null };
-type Strip = { kind: "strip"; name: string; a0: number; a1: number; gate: number };
-const st = (code: string, name: string, cat: string, a0: number, a1: number, gate: number | null): Stand => ({ kind: "stand", code, name, cat, a0, a1, gate });
-const sp = (name: string, a0: number, a1: number, gate: number): Strip => ({ kind: "strip", name, a0, a1, gate });
-
-// Angles are degrees clockwise from 12 o'clock. Layout traced from the official Gaddafi Stadium plan.
-const SEGMENTS: (Stand | Strip)[] = [
-  sp("Wasim Akram", 17, 23, 9), sp("Saeed Anwar", 23, 29, 10),
-  st("saeed-anwar", "Saeed Anwar", "premium", 29, 46, 10), st("sarfaraz-nawaz", "Sarfaraz Nawaz", "first", 46, 62, 11),
-  sp("Sarfaraz Nawaz", 62, 67, 11), sp("Saeed Ahmed", 67, 72, 12),
-  st("saeed-ahmed", "Saeed Ahmed", "general", 72, 87, 12), st("inzimam", "Inzimam", "general", 87, 102, 13),
-  sp("Inzimam", 102, 107, 13), sp("Javed Miandad", 107, 112, 14),
-  st("javed-miandad", "Javed Miandad", "first", 112, 130, 14), st("imran-khan", "Imran Khan", "vip", 130, 150, 15),
-  sp("Imran Khan", 150, 155, 15), sp("Zaheer Abbas", 155, 160, 16),
-  st("zaheer-abbas", "Zaheer Abbas", "vvip", 160, 174, 16), st("main-pavilion", "Main Pavilion", "pavilion", 174, 186, null),
-  st("majid-khan", "Majid Khan", "vvip", 186, 200, 1), sp("Majid Khan", 200, 205, 1), sp("Fazal Mahmood", 205, 210, 2),
-  st("fazal-mahmood", "Fazal Mahmood", "vip", 210, 230, 2), st("ah-kardar", "A.H. Kardar", "first", 230, 248, 3),
-  sp("A.H. Kardar", 248, 253, 3), sp("Imtiaz Ahmed", 253, 258, 4),
-  st("imtiaz-ahmed", "Imtiaz Ahmed", "general", 258, 273, 4), st("hanif-muhammad", "Hanif Muhammad", "general", 273, 288, 5),
-  sp("Hanif Muhammad", 288, 293, 5), sp("Abdul Qadir", 293, 298, 6),
-  st("abdul-qadir", "Abdul Qadir", "first", 298, 314, 6), st("rajas", "Raja's", "premium", 314, 331, 7),
-  sp("Raja's", 331, 337, 7), sp("Waqar Younis", 337, 343, 8),
-  st("waqar-younis", "Waqar Younis", "vvip", 343, 360, 8), st("wasim-akram", "Wasim Akram", "vvip", 0, 17, 9),
-];
+function lightBackground(color: string) {
+  const [r, g, b] = [1, 3, 5].map(i => parseInt(color.slice(i, i + 2), 16));
+  return (r * 299 + g * 587 + b * 114) / 1000 > 160;
+}
 
 const CX = 300, CY = 300, R0 = 182, R1 = 236;
 const pt = (r: number, a: number): [number, number] => { const t = (a * Math.PI) / 180; return [CX + r * Math.sin(t), CY - r * Math.cos(t)]; };
@@ -76,20 +53,16 @@ const HOME: View = { rot: 0, cx: CX, cy: CY, size: 600 };
 export const GHOST_MS = 450;
 const GHOST_FILL = "#d5ded8";
 const THIN = R0 + 26;
-const TOP_VVIP = new Set(["waqar-younis", "wasim-akram"]);
-
-/** Angles and radii of a stand (front tier is the inner ring). */
-export function standGeom(code: string) {
-  const s = SEGMENTS.find((x): x is Stand => x.kind === "stand" && x.code === code);
-  return s ? { a0: s.a0, a1: s.a1, ra: R0, rb: TOP_VVIP.has(code) ? THIN : R1, cat: s.cat } : null;
+function standGeom(s: Stand) {
+  return { a0: s.a0, a1: s.a1, ra: R0, rb: s.thin ? THIN : R1, cat: s.cat };
 }
+type Geometry = ReturnType<typeof standGeom>;
 const rotPt = ([x, y]: [number, number], deg: number): [number, number] => {
   const t = (deg * Math.PI) / 180, dx = x - CX, dy = y - CY;
   return [CX + dx * Math.cos(t) - dy * Math.sin(t), CY + dx * Math.sin(t) + dy * Math.cos(t)];
 };
 /** Rotate the stadium so the stand sits at the bottom with the pitch above it, and frame it. */
-function focusView(code: string): View {
-  const g = standGeom(code)!;
+function focusView(g: Geometry): View {
   const m = (g.a0 + g.a1) / 2;
   let rot = 180 - m; rot = ((rot + 540) % 360) - 180;
   const pts: [number, number][] = [];
@@ -100,19 +73,16 @@ function focusView(code: string): View {
   const size = Math.max(x1 - x0, y1 - y0) * 1.18;
   return { rot, cx: (x0 + x1) / 2, cy: (y0 + y1) / 2 + size * 0.02, size };
 }
-/** Block grid for a stand of this size, same rule as the server (about 300 seats a block, two tiers from 4 blocks). */
-function ghostLayout(capacity: number): BlockInfo[] {
-  const n = Math.max(1, Math.ceil(capacity / 300)), tiers = n >= 4 ? 2 : 1, cols = Math.ceil(n / tiers);
-  return Array.from({ length: tiers * cols }, (_, i) => ({ code: `g${i}`, tier: Math.floor(i / cols), col: i % cols, free: 0, total: 0, picked: 0 }));
-}
-/** Ghost block outlines (path strings) for a stand, in map units. */
-function ghostPaths(code: string, capacity: number): string[] {
-  const gl = ghostLayout(capacity), gt = Math.max(...gl.map((b) => b.tier)) + 1, gc = Math.max(...gl.map((b) => b.col)) + 1;
-  return gl.map((b) => { const a = blockArc(code, b, gt, gc); return arc(a.a0, a.a1, a.ra, a.rb); });
+function ghostPaths(g: Geometry, blocks: BlockInfo[]) {
+  const tiers = Math.max(...blocks.map(b => b.tier)) + 1;
+  const cols = Math.max(...blocks.map(b => b.col)) + 1;
+  return blocks.map(b => {
+    const a = blockArc(g, b, tiers, cols);
+    return arc(a.a0, a.a1, a.ra, a.rb);
+  });
 }
 /** Split a stand into tiers (front/back) and columns of blocks; column 1 is on the left when the stand is at the bottom. */
-function blockArc(code: string, b: BlockInfo, tiers: number, cols: number) {
-  const g = standGeom(code)!;
+function blockArc(g: Geometry, b: BlockInfo, tiers: number, cols: number) {
   const w = (g.a1 - g.a0) / cols, gap = Math.min(0.14, w * 0.03);
   const a1 = g.a1 - b.col * w - gap, a0 = g.a1 - (b.col + 1) * w + gap;
   const depth = (g.rb - g.ra) / tiers;
@@ -202,20 +172,27 @@ function drawItem(ctx: CanvasRenderingContext2D, it: Item, k: number) {
   if (it.stroke && it.sw > 0) { ctx.strokeStyle = it.stroke; ctx.lineJoin = it.join; ctx.lineWidth = it.kScaled ? it.sw / k : it.sw; ctx.stroke(it.path!); }
 }
 
-export default function StadiumMap({ venue, stands, selected, onSelect, focus = null, blocks = [], onBlock, spin = false }: {
-  venue: string; stands: Availability[]; selected: string | null; onSelect: (code: string) => void;
+export default function StadiumMap({ venue, city, map, stands, selected, onSelect, focus = null, blocks = [], onBlock, spin = false }: {
+  venue: string; city: string; map: VenueMap; stands: Availability[]; selected: string | null; onSelect: (code: string) => void;
   focus?: string | null; blocks?: BlockInfo[]; onBlock?: (code: string) => void;
   /** Blocks view: side buttons (and arrow keys) turn the stadium to the neighbouring stand. */
   spin?: boolean;
 }) {
   const byCode = useMemo(() => Object.fromEntries(stands.map((s) => [s.stand_code, s])), [stands]);
-  const capRef = useRef<Record<string, number>>({});
-  capRef.current = Object.fromEntries(stands.map((s) => [s.stand_code, s.capacity]));
-  const selGate = selected ? byCode[selected]?.gate_number ?? null : null;
-  const strips = SEGMENTS.filter((s): s is Strip => s.kind === "strip");
-  const gates = useMemo(() => Array.from({ length: 16 }, (_, i) => {
-    const n = i + 1; const s = strips.find((x) => x.gate === n)!; return { n, p: pt(R1 + 24, (s.a0 + s.a1) / 2) };
-  }), [strips]);
+  const mappedStands = useMemo(() => map.segments.filter((s): s is Stand => s.kind === "stand"), [map]);
+  const fg = useMemo(() => {
+    const stand = mappedStands.find(s => s.code === focus);
+    return stand ? standGeom(stand) : null;
+  }, [focus, mappedStands]);
+  const selGate = selected ? byCode[selected]?.gate_number : null;
+  const gates = useMemo(() => {
+    const points = new Map<number, [number, number]>();
+    // A labelled entrance takes precedence over the middle of its stand.
+    for (const s of [...mappedStands, ...map.segments.filter(s => s.kind === "strip")]) {
+      if (s.gate != null) points.set(s.gate, pt(R1 + 24, (s.a0 + s.a1) / 2));
+    }
+    return Array.from(points, ([n, p]) => ({ n, p }));
+  }, [map, mappedStands]);
 
   // Zoom + rotate between the whole stadium and one stand. While moving, the map is painted onto a <canvas> every
   // frame at the exact zoom (sharp and cheap: about a hundred shapes), with the other stands fading at the same pace.
@@ -234,7 +211,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
   const cam = useRef<{ from: View; to: View; t0: number; dur: number; raf: number; timer: number; alpha: Map<object, number>; focus: string | null;
     leaving: Item[] }>(
     { from: HOME, to: HOME, t0: 0, dur: 0, raf: 0, timer: 0, alpha: new Map(), focus: null, leaving: [] });
-  const target = useMemo(() => (focus && standGeom(focus) ? focusView(focus) : HOME), [focus]);
+  const target = useMemo(() => fg ? focusView(fg) : HOME, [fg]);
 
   // ---- camera helpers (refs only, so they are safe to call from event handlers) ----
   const rest = (v: View) => {
@@ -299,7 +276,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
     // Spun away from a stand: its blocks fade out as the camera turns.
     for (const it of leaving) items.push({ ...it, a0: 1, a1: 0 });
     // Zooming into a stand: grey block outlines appear as the camera arrives, so there is never an empty stand.
-    if (focus && standGeom(focus)) for (const d of ghostPaths(focus, capRef.current[focus] ?? 300)) {
+    if (fg) for (const d of ghostPaths(fg, blocks)) {
       items.push({ el: {}, kind: "path", path: new Path2D(d), m: new DOMMatrix(), fill: GHOST_FILL, stroke: "#fff", sw: 2, kScaled: true,
         join: "miter", a0: 0, a1: 1, delay: 0.45 });
     }
@@ -310,7 +287,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
 
   // ---- blocks view: side buttons turn the stadium to the neighbouring stand ----
   const avail = (code: string) => { const r = byCode[code]; return !!r && r.available > 0; };
-  const order = SEGMENTS.filter((x): x is Stand => x.kind === "stand").map((x) => x.code);
+  const order = mappedStands.map((x) => x.code);
   const neighbour = (dir: 1 | -1) => {  // 1 = the stand on the left of the screen (clockwise), -1 = on the right
     if (!focus) return null;
     const i = order.indexOf(focus);
@@ -354,8 +331,8 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
             <Label a0={s.a0} a1={s.a1} ra={R0} rb={R1} fill="#333" radial {...fitName(s.name, R1 - R0 - 8, ((R0 + R1) / 2) * rad(s.a0, s.a1) - 3, 8)} /></g>);
         const row = byCode[s.code];
         const out = !row || row.available <= 0;
-        const rb = TOP_VVIP.has(s.code) ? THIN : R1;
-        const dark = s.cat === "vvip" || s.cat === "pavilion";
+        const rb = s.thin ? THIN : R1;
+        const dark = lightBackground(map.categories[s.cat].color);
         const { lines, fs } = fitName(s.name, R0 * rad(s.a0, s.a1) - 8, rb - R0 - 6, 10.5, out && row ? ["Sold out"] : []);
         const isFocus = focus === s.code;
         return (
@@ -363,7 +340,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
              role="button" aria-label={`${s.name}${out ? ", unavailable" : ""}`} tabIndex={out || isFocus ? -1 : 0}
              onClick={() => !out && !isFocus && onSelect(s.code)} onKeyDown={(e) => { if (!out && !isFocus && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onSelect(s.code); } }}>
             <title>{s.name}</title>
-            <path d={arc(s.a0, s.a1, R0, rb)} fill={CAT_COLOR[s.cat]} />
+            <path d={arc(s.a0, s.a1, R0, rb)} fill={map.categories[s.cat].color} />
             {selected === s.code && !focus && <>
               {/* Selection ring drawn inside the stand's own outline (clipped), so nothing next to it can cover it. */}
               <clipPath id={`clip-${s.code}`}><path d={arc(s.a0, s.a1, R0, rb)} /></clipPath>
@@ -373,7 +350,8 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
           </g>);
   };
 
-  const fg = focus ? standGeom(focus) : null;
+  const words = venue.toUpperCase().split(" ");
+  const pitchLabels = [words.slice(0, -1).join(" "), words[words.length - 1], city.toUpperCase()];
   return (
     <div className="smap-cam">
     <canvas ref={canRef} className="smap-canvas" aria-hidden="true" />
@@ -381,7 +359,7 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
       <svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="m15 18-6-6 6-6" /></svg><span>{byCode[left]?.stand_name}</span></button>}
     {spin && settled && right && <button type="button" className="spin-pill r" onClick={() => spinTo(right)} aria-label={`Next stand on the right: ${byCode[right]?.stand_name}`}>
       <span>{byCode[right]?.stand_name}</span><svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.4" aria-hidden="true"><path d="m9 18 6-6-6-6" /></svg></button>}
-    <svg ref={svgRef} viewBox="0 0 600 600" role="img" aria-label={focus ? `${byCode[focus]?.stand_name ?? ""} stand, blocks` : `${venue} stand map`} className={`smap${focus ? " focus" : ""}${settled ? " settled" : ""}`}>
+    <svg ref={svgRef} viewBox="0 0 600 600" role="group" aria-label={focus ? `${byCode[focus]?.stand_name ?? ""} stand, blocks` : `${venue} stand map`} className={`smap${focus ? " focus" : ""}${settled ? " settled" : ""}`}>
       <g ref={rotRef}>
         <defs><clipPath id="pitch"><circle cx={CX} cy={CY} r={172} /></clipPath></defs>
         <circle cx={CX} cy={CY} r={174} fill="#4f9a4a" />
@@ -390,33 +368,33 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
         <rect x={236} y={214} width={128} height={172} rx={22} fill="none" stroke="#8fc686" />
         <rect x={288} y={262} width={24} height={76} fill="#c9b79c" />
         <g className="pitch-t">
-          <text x={300} y={168} textAnchor="middle" fontSize={26} fontWeight={600} fill="#fff">GADDAFI</text>
-          <text x={300} y={196} textAnchor="middle" fontSize={26} fontWeight={600} fill="#fff">STADIUM</text>
-          <text x={300} y={450} textAnchor="middle" fontSize={24} fontWeight={600} fill="#fff">LAHORE</text>
+          <text x={300} y={168} textAnchor="middle" fontSize={26} fontWeight={600} fill="#fff">{pitchLabels[0]}</text>
+          <text x={300} y={196} textAnchor="middle" fontSize={26} fontWeight={600} fill="#fff">{pitchLabels[1]}</text>
+          <text x={300} y={450} textAnchor="middle" fontSize={24} fontWeight={600} fill="#fff">{pitchLabels[2]}</text>
         </g>
 
-        {SEGMENTS.map((s, i) => (s.kind === "stand" && s.code === selected ? null : renderSeg(s, i)))}
+        {map.segments.map((s, i) => (s.kind === "stand" && s.code === selected ? null : renderSeg(s, i)))}
 
         <g className="gal">
-          {[[343, 355], [5, 17], [355, 365]].map(([a, b], i) => <path key={i} d={arc(a, b, R0 + 26, R0 + 40)} fill="#bdbdbd" stroke="#fff" />)}
-          <Label a0={343} a1={355} ra={R0 + 26} rb={R0 + 40} lines={["Gallery 2"]} fill="#333" fs={fitFs(["Gallery 2"], arcAvail(R0 + 26, R0 + 40, 343, 355), 6.2)} />
-          <Label a0={5} a1={17} ra={R0 + 26} rb={R0 + 40} lines={["Gallery 1"]} fill="#333" fs={fitFs(["Gallery 1"], arcAvail(R0 + 26, R0 + 40, 5, 17), 6.2)} />
-          <Label a0={355} a1={365} ra={R0 + 26} rb={R0 + 40} lines={["VVIP"]} fill="#222" fs={7.5} />
-          {([[343, 354, "Entrance A"], [354, 366, "Far End Pavilion"], [6, 17, "Entrance B"]] as [number, number, string][]).map(([a, b, t]) => (
-            <g key={t}><path d={arc(a, b, R0 + 40, R1)} fill="#f4f4f2" stroke="#9aa39d" strokeWidth={0.8} /><Label a0={a} a1={b} ra={R0 + 40} rb={R1} lines={[t]} fill="#333" fs={fitFs([t], arcAvail(R0 + 40, R1, a, b), 5.6)} /></g>))}
+          {map.annotations.map(({ name, a0, a1, band }) => {
+            const gallery = band === "gallery";
+            const ra = gallery ? THIN : R0 + 40, rb = gallery ? R0 + 40 : R1;
+            return <g key={name}><path d={arc(a0, a1, ra, rb)} fill={gallery ? "#bdbdbd" : "#f4f4f2"} stroke={gallery ? "#fff" : "#9aa39d"} />
+              <Label a0={a0} a1={a1} ra={ra} rb={rb} lines={[name]} fill="#333" fs={fitFs([name], arcAvail(ra, rb, a0, a1), gallery ? 6.2 : 5.6)} /></g>;
+          })}
         </g>
 
-        {SEGMENTS.map((s, i) => (s.kind === "stand" && s.code === selected ? renderSeg(s, i) : null))}
+        {map.segments.map((s, i) => (s.kind === "stand" && s.code === selected ? renderSeg(s, i) : null))}
 
         {focus && fg && settled && (  // grey outlines where the blocks go: shimmer while loading, sit under the real blocks after
           <g className={`blk-ghosts${ready && blocks.length ? " done" : ""}`} aria-hidden="true">
-            {ghostPaths(focus, byCode[focus]?.capacity ?? 300).map((d, i) => <path key={i} d={d} style={{ animationDelay: `${(i % 5) * 0.12}s` }} />)}
+            {ghostPaths(fg, blocks).map((d, i) => <path key={i} d={d} style={{ animationDelay: `${(i % 5) * 0.12}s` }} />)}
           </g>)}
         {focus && fg && ready && blocks.map((b) => {
-          const g = blockArc(focus, b, tiers, cols); const out = b.free <= 0;
+          const g = blockArc(fg, b, tiers, cols); const out = b.free <= 0;
           return (
             <path key={b.code} data-block={b.code} d={arc(g.a0, g.a1, g.ra, g.rb)} className={`blk${out ? " out" : ""}${b.picked ? " picked" : ""}`}
-              fill={out ? "#cfd3d0" : CAT_COLOR[fg.cat]} role="button" tabIndex={out ? -1 : 0}
+              fill={out ? "#cfd3d0" : map.categories[fg.cat].color} role="button" tabIndex={out ? -1 : 0}
               aria-label={`Block ${b.code}, ${out ? "sold out" : `${b.free} seats left`}`}
               onClick={() => !out && onBlock?.(b.code)} onKeyDown={(e) => { if (!out && (e.key === "Enter" || e.key === " ")) { e.preventDefault(); onBlock?.(b.code); } }}>
               <title>{`Block ${b.code} · ${out ? "sold out" : `${b.free} seats left`}`}</title></path>);
@@ -431,9 +409,9 @@ export default function StadiumMap({ venue, stands, selected, onSelect, focus = 
         </g>
         {focus && fg && ready && <g className="blk-labels" aria-hidden="true">
           {blocks.map((b) => {
-            const g = blockArc(focus, b, tiers, cols);
+            const g = blockArc(fg, b, tiers, cols);
             const [x, y] = pt((g.ra + g.rb) / 2, (g.a0 + g.a1) / 2);
-            const dark = fg.cat === "vvip" || fg.cat === "pavilion" || b.free <= 0;
+            const dark = lightBackground(map.categories[fg.cat].color) || b.free <= 0;
             return <g key={b.code} fill={dark ? "#2b2a1a" : "#fff"} pointerEvents="none" transform={`rotate(${-target.rot} ${x} ${y})`}>
               <text x={x} y={y - fs * 0.15} textAnchor="middle" fontSize={fs} fontWeight={700}>{b.code}</text>
               <text x={x} y={y + fs * 0.95} textAnchor="middle" fontSize={fs * 0.56} fontWeight={500}>{(() => { const full = b.free <= 0 ? "Sold out" : b.picked ? `${b.picked} picked` : `${b.free} left`;

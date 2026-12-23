@@ -2,12 +2,14 @@ from datetime import datetime, timedelta, timezone
 from typing import Optional
 
 from fastapi import APIRouter, Depends, Header, HTTPException
-from pydantic import BaseModel, EmailStr
+from pydantic import BaseModel, EmailStr, Field
 from sqlalchemy import delete, select, update
 from sqlalchemy.orm import Session
+from sqlalchemy.exc import IntegrityError
 
 from . import projections, seating, services
 from .config import settings
+from .venues import create_from_profile, profiles
 from .db import get_db
 from .models import (Booking, BookingItem, BookingStatus, CnicClaim, Enclosure, Event, EventDay,
                      GateAssignment, Role, ScanLog, SeatHold, TicketCategory, User, Venue)
@@ -70,7 +72,7 @@ class VenueIn(BaseModel):
 
 class EnclosureIn(BaseModel):
     name: str
-    capacity: int
+    capacity: int = Field(gt=0)
     code: str = ""
     category: str = "general"
     gate_number: Optional[int] = None
@@ -95,8 +97,8 @@ class InventoryIn(BaseModel):
     event_day_id: str
     enclosure_id: str
     category_name: str = "General"
-    price_pkr: int
-    capacity: int
+    price_pkr: int = Field(ge=0)
+    capacity: int = Field(ge=0)
 
 
 @router.post("/admin/venues")
@@ -106,6 +108,23 @@ def create_venue(b: VenueIn, db: Session = Depends(get_db), a: User = Depends(ad
     services.audit(db, a.id, "venue.create", b.name)
     db.commit()
     return {"id": v.id}
+
+
+@router.post("/admin/venue-profiles/{slug}")
+def provision_profile(slug: str, db: Session = Depends(get_db), a: User = Depends(admin)):
+    profile = profiles().get(slug)
+    if not profile:
+        raise HTTPException(404, "Unknown venue profile")
+    try:
+        venue = create_from_profile(db, profile)
+        services.audit(db, a.id, "venue.create", venue.name)
+        db.commit()
+    except IntegrityError:
+        db.rollback()
+        if db.scalar(select(Venue.id).where(Venue.profile_slug == slug)):
+            raise HTTPException(409, "Venue profile already provisioned")
+        raise
+    return {"id": venue.id}
 
 
 @router.post("/admin/venues/{venue_id}/enclosures")
@@ -124,6 +143,8 @@ def create_enclosure(venue_id: str, b: EnclosureIn, db: Session = Depends(get_db
 @router.post("/admin/events")
 def create_event(b: EventIn, db: Session = Depends(get_db), a: User = Depends(admin)):
     _check_category(b.category)
+    if not db.get(Venue, b.venue_id):
+        raise HTTPException(404, "Venue not found")
     ev = Event(venue_id=b.venue_id, name=b.name, sale_opens_at=b.sale_opens_at,
                sale_closes_at=b.sale_closes_at, requires_cnic=b.requires_cnic,
                category=b.category or "men", home_team=b.home_team, away_team=b.away_team, match_format=b.match_format,
@@ -300,8 +321,11 @@ def set_requires_cnic(event_id: str, value: bool, db: Session = Depends(get_db),
 @router.post("/admin/inventory")
 def set_inventory(b: InventoryIn, db: Session = Depends(get_db), a: User = Depends(admin)):
     enc = db.get(Enclosure, b.enclosure_id)
-    if not enc or not db.get(EventDay, b.event_day_id):
+    day = db.get(EventDay, b.event_day_id)
+    if not enc or not day:
         raise HTTPException(404, "Enclosure or day not found")
+    if enc.venue_id != db.get(Event, day.event_id).venue_id:
+        raise HTTPException(422, "Enclosure belongs to another venue")
     if b.capacity > enc.capacity:
         raise HTTPException(422, "Capacity exceeds enclosure capacity")
     inv = TicketCategory(**b.model_dump())
@@ -341,7 +365,8 @@ def patch_inventory(inventory_id: str, b: InventoryPatch, db: Session = Depends(
 @router.get("/site", dependencies=[by_ip("public", "rate_public_per_min")])
 def site_info(db: Session = Depends(get_db)):
     """Public site configuration, so the web app shows live values instead of hardcoded ones."""
-    v = db.scalar(select(Venue).order_by(Venue.name))
+    venues = db.scalars(select(Venue).limit(2)).all()
+    v = venues[0] if len(venues) == 1 else None
     return {"server_time": datetime.now(timezone.utc), "org_name": settings.org_name, "site_name": settings.site_name,
             "venue": v.name if v else None, "city": v.city if v else None,
             "reservation_minutes": settings.reservation_ttl_minutes,
@@ -372,8 +397,9 @@ def demo_crowd_entering(db: Session = Depends(get_db), a: User = Depends(admin))
     if not day:
         raise HTTPException(409, "No match is under way today. Reset the demo data first.")
     staff = {g.gate_id: g.user_id for g in db.scalars(select(GateAssignment).where(GateAssignment.event_day_id == day.id))}
-    gate_no = {e.id: e.gate_number or 1 for e in db.scalars(select(Enclosure))}
-    gate_by_no = {g.number: g.id for g in db.scalars(select(Gate))}
+    venue_id = db.get(Event, day.event_id).venue_id
+    gate_no = {e.id: e.gate_number or 1 for e in db.scalars(select(Enclosure).where(Enclosure.venue_id == venue_id))}
+    gate_by_no = {g.number: g.id for g in db.scalars(select(Gate).where(Gate.venue_id == venue_id))}
     rows = db.execute(select(Ticket, TicketCategory.enclosure_id).join(TicketCategory, TicketCategory.id == Ticket.inventory_id)
                       .where(Ticket.event_day_id == day.id, Ticket.status == TicketStatus.issued).limit(400)).all()
     rnd, n = random.Random(), 0
@@ -436,7 +462,8 @@ def sql_availability(day_id, db):
     ev = db.get(Event, day.event_id) if day else None
     if not ev or not ev.published:
         raise HTTPException(404, "Match not found")
-    rows = db.scalars(select(TicketCategory).where(TicketCategory.event_day_id == day_id)).all()
+    rows = db.scalars(select(TicketCategory).join(Enclosure).where(
+        TicketCategory.event_day_id == day_id, Enclosure.venue_id == ev.venue_id)).all()
     encs = {e.id: e for e in db.scalars(select(Enclosure).where(Enclosure.id.in_([r.enclosure_id for r in rows])))}
     return [{"inventory_id": r.id, "enclosure_id": r.enclosure_id, "category": r.category_name,
              "stand_code": encs[r.enclosure_id].code, "stand_name": encs[r.enclosure_id].name,
@@ -448,11 +475,20 @@ def sql_availability(day_id, db):
 @router.get("/event-days/{day_id}/stands/{code}/seats", dependencies=[by_ip("public", "rate_public_per_min")])
 def seat_map(day_id: str, code: str, db: Session = Depends(get_db)):
     """Blocks, rows and taken seats of one stand for one match day (seat ids inside a block are 'ROW-NUMBER')."""
+    return _seat_map(db, day_id, Enclosure.code == code)
+
+
+@router.get("/event-days/{day_id}/inventory/{inventory_id}/seats", dependencies=[by_ip("public", "rate_public_per_min")])
+def inventory_seats(day_id: str, inventory_id: str, db: Session = Depends(get_db)):
+    return _seat_map(db, day_id, TicketCategory.id == inventory_id)
+
+
+def _seat_map(db, day_id, selector):
     row = db.execute(select(TicketCategory, Enclosure, Event)
                      .join(Enclosure, Enclosure.id == TicketCategory.enclosure_id)
                      .join(EventDay, EventDay.id == TicketCategory.event_day_id)
                      .join(Event, Event.id == EventDay.event_id)
-                     .where(TicketCategory.event_day_id == day_id, Enclosure.code == code)).first()
+                     .where(TicketCategory.event_day_id == day_id, Enclosure.venue_id == Event.venue_id, selector)).first()
     if not row or not row[2].published:
         raise HTTPException(404, "Stand not found")
     inv, enc, _ = row
@@ -460,12 +496,21 @@ def seat_map(day_id: str, code: str, db: Session = Depends(get_db)):
     for x in db.scalars(select(SeatHold.seat).where(SeatHold.inventory_id == inv.id)):
         b, rest = x.split("-", 1)
         taken.setdefault(b, []).append(rest)
-    blocks = seating.layout(enc.capacity)
+    blocks = seating.layout(enc.capacity, seating.configured_blocks(enc))
     return {"inventory_id": inv.id, "stand_code": enc.code, "stand_name": enc.name,
             "price_pkr": inv.price_pkr, "available": inv.capacity - inv.sold - inv.reserved,
             "tiers": max(t for _, t, _, _ in blocks) + 1, "cols": max(c for _, _, c, _ in blocks) + 1,
             "blocks": [{"code": b, "tier": t, "col": c, "rows": [{"label": r, "seats": n} for r, n in rows],
                         "taken": taken.get(b, [])} for b, t, c, rows in blocks]}
+
+
+@router.get("/events/{event_id}/venue-map", dependencies=[by_ip("public", "rate_public_per_min")])
+def venue_map(event_id: str, db: Session = Depends(get_db)):
+    venue = db.scalar(select(Venue).join(Event).where(Event.id == event_id, Event.published.is_(True)))
+    if not venue:
+        raise HTTPException(404, "Match not found")
+    profile = profiles().get(venue.profile_slug)
+    return profile.stadium_map() if profile else None
 
 
 @router.get("/events/{event_id}", dependencies=[by_ip("public", "rate_public_per_min")])
@@ -496,7 +541,8 @@ def admin_events(db: Session = Depends(get_db), a: User = Depends(admin)):
 
 @router.get("/admin/venues")
 def admin_venues(db: Session = Depends(get_db), a: User = Depends(admin)):
-    return [{"id": v.id, "name": v.name, "city": v.city,
+    return [{"id": v.id, "name": v.name, "city": v.city, "profile_slug": v.profile_slug,
+             "categories": profiles()[v.profile_slug].categories if v.profile_slug in profiles() else {},
              "enclosures": [{"id": e.id, "name": e.name, "code": e.code, "category": e.category,
                              "capacity": e.capacity, "gate_number": e.gate_number} for e in v.enclosures]}
             for v in db.scalars(select(Venue))]
